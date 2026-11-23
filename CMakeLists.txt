@@ -230,6 +230,10 @@ else()  # general package
 
   target_link_libraries(${LIB_NAME} INTERFACE ${LIB_NAME}_c ${LIB_NAME}_cpp)
 
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 9)
+      target_link_libraries(${LIB_NAME}_cpp PUBLIC stdc++fs)
+  endif()
+
   if(WIN32)
       set(LIB_CXX_PREFIX "")
   else()

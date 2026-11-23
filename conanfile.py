@@ -596,6 +596,8 @@ class PackageRecipe(ConanFile):
         self.cpp_info.components[f"{self.name}_cpp"].requires = [[_t := _.split('@')[1],
                                                                   conan_targets[_t] if _t in conan_targets
                                                                   else _t][-1] for _ in _cpp]
+        if self.settings.compiler == "gcc" and Version(str(self.settings.compiler.version)) < "9":
+            self.cpp_info.components[f"{self.name}_cpp"].system_libs.append("stdc++fs")
         # A component may need another component: the edge belongs to the project, not to the recipe.
         for _from, _to in self._component_requires().items():
             self.cpp_info.components[_from].requires += _to

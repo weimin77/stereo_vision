@@ -1,0 +1,43 @@
+{% set toolchain = os.environ["RV1106_TOOLCHAIN_ROOT"] %}
+{% set prefix = toolchain + "/bin/arm-rockchip830-linux-uclibcgnueabihf-" %}
+{% set sysroot = toolchain + "/arm-rockchip830-linux-uclibcgnueabihf/sysroot" %}
+
+[settings]
+os=Linux
+arch=armv7hf
+compiler=gcc
+compiler.version=8
+compiler.cppstd=17
+compiler.libcxx=libstdc++11
+build_type=Release
+
+[options]
+opencv/*:highgui=False
+opencv/*:video=False
+opencv/*:videoio=False
+opencv/*:dnn=False
+opencv/*:gapi=False
+opencv/*:ml=False
+opencv/*:objdetect=False
+opencv/*:photo=False
+opencv/*:stitching=False
+opencv/*:with_ffmpeg=False
+opencv/*:with_vaapi=False
+opencv/*:with_v4l=False
+opencv/*:with_wayland=False
+opencv/*:with_eigen=False
+opencv/*:with_openexr=False
+opencv/*:with_webp=False
+opencv/*:with_jpeg2000=False
+opencv/*:with_openjph=False
+opencv/*:with_protobuf=False
+opencv/*:with_quirc=False
+opencv/*:with_flatbuffers=False
+
+[conf]
+tools.build:compiler_executables={"c": "{{ prefix }}gcc", "cpp": "{{ prefix }}g++"}
+tools.build:sysroot={{ sysroot }}
+tools.build:cflags=["-mcpu=cortex-a7", "-mfloat-abi=hard", "-mfpu=neon-vfpv4"]
+tools.build:cxxflags=["-mcpu=cortex-a7", "-mfloat-abi=hard", "-mfpu=neon-vfpv4"]
+tools.cmake.cmaketoolchain:system_processor=armv7
+tools.info.package_id:confs=["tools.build:sysroot", "tools.build:compiler_executables", "tools.build:cflags", "tools.build:cxxflags"]

@@ -40,6 +40,7 @@ CMakeUserPresets.json
 
 # local package builds (conan build)
 /build/
+/tools/stereo_cli/build/
 
 # megalinter reports
 /megalinter-reports/
