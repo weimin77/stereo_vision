@@ -79,3 +79,25 @@ TEST(Oven, PipelineReproducesTheSceneGroundTruth) {
     EXPECT_NEAR(report.depth_p50, kSceneGroundTruthDepthM, kDepthToleranceM);
     EXPECT_FALSE(pipeline.get_pointcloud().points.empty());
 }
+
+TEST(Oven, DownscaledPipelinePreservesDepthAndCoverage) {
+    sv::Config config;
+    std::string error;
+    ASSERT_TRUE(sv::config_load(resource("sgbm_rv1106_320.json"), config, &error)) << error;
+    sv::Pipeline pipeline{config};
+    ASSERT_TRUE(pipeline.set_calibration_files(resource("stereo.yml"), resource("left_mono.yml"),
+                                               resource("right_mono.yml")))
+        << pipeline.last_error();
+    ASSERT_TRUE(pipeline.set_input_image(resource("left_on.png"), resource("right_on.png"))) << pipeline.last_error();
+    ASSERT_TRUE(pipeline.run()) << pipeline.last_error();
+
+    const sv::RunReport& report = pipeline.report();
+    EXPECT_EQ(report.rectified_width, 320);
+    EXPECT_EQ(report.rectified_height, 240);
+    EXPECT_EQ(report.min_disparity, 16);
+    EXPECT_EQ(report.num_disparities, 48);
+    EXPECT_GT(report.valid_ratio, 0.5);
+    EXPECT_NEAR(report.disparity_p50, kSceneGroundTruthDisparityPx / 2.0, kDisparityTolerancePx);
+    EXPECT_NEAR(report.depth_p50, kSceneGroundTruthDepthM, kDepthToleranceM);
+    EXPECT_FALSE(pipeline.get_pointcloud().points.empty());
+}

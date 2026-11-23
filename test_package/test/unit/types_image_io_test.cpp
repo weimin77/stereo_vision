@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <limits>
@@ -84,6 +85,31 @@ TEST(Types, PercentilesIgnoreNonFiniteSamples) {
     EXPECT_NEAR(out[0], 4.0, 1e-6);
     EXPECT_NEAR(out[1], 4.0, 1e-6);
     EXPECT_NEAR(out[2], 4.0, 1e-6);
+}
+
+TEST(Types, PercentilesMatchSortedInterpolation) {
+    const double fractions[3] = {0.05, 0.5, 0.95};
+    for (std::size_t size = 1; size <= 100; ++size) {
+        std::vector<float> values;
+        for (std::size_t i = 0; i < size; ++i) {
+            values.push_back(static_cast<float>((i * 37U + size * 19U) % 17U) - 8.0F);
+        }
+        std::vector<float> sorted = values;
+        std::sort(sorted.begin(), sorted.end());
+        values.push_back(std::numeric_limits<float>::quiet_NaN());
+        values.push_back(std::numeric_limits<float>::infinity());
+        double out[3] = {0.0, 0.0, 0.0};
+        sv::percentiles(values, out);
+        for (std::size_t i = 0; i < 3; ++i) {
+            const double position = fractions[i] * static_cast<double>(size - 1);
+            const auto lower = static_cast<std::size_t>(position);
+            const auto upper = std::min(lower + 1, size - 1);
+            const double weight = position - static_cast<double>(lower);
+            const double expected =
+                static_cast<double>(sorted[lower]) * (1.0 - weight) + static_cast<double>(sorted[upper]) * weight;
+            EXPECT_DOUBLE_EQ(out[i], expected) << "size=" << size << ", percentile=" << i;
+        }
+    }
 }
 
 TEST(ImageIo, RejectsUnsupportedInputExtension) {
