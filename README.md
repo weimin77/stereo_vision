@@ -55,6 +55,8 @@ epipolar rectification, SGBM matching, disparity-to-depth conversion and point c
   writers (ascii or binary) without PCL
 - Interface contract: images enter through `set_input_image()`, results leave through `get_*` and
   `save_*`; `run()` computes and writes nothing
+- Optional RV1106 offline 320×240 configuration and board measurements:
+  [`tools/stereo_cli/README.md`](tools/stereo_cli/README.md#rv1106-的-320240-快速配置)
 - `save_disparity_image()` / `save_depth_image()` take `colorize`: the default keeps the measurement
   encoding (1/16 px png, millimetre png, float tif), `true` writes an 8-bit `COLORMAP_TURBO` view
   stretched over the 5th–95th percentile, with invalid pixels black and near warm in both maps
@@ -66,8 +68,8 @@ during Agentic Coding sessions — e.g., implementation plans, test contracts, a
 intermediate artifacts. Keep such working files under `/workspace/` so they never pollute the tracked
 source tree.
 
-This project additionally keeps the command-line consumer in `workspace/tools/stereo_cli/`: it is a thin
-`Pipeline` wrapper, so it belongs to the working set rather than to the shipped library.
+The tracked offline command-line consumer is in [`tools/stereo_cli/`](tools/stereo_cli/README.md). It
+wraps `Pipeline` and can be built for the host or cross-compiled for RV1106 Linux.
 
 ## Skills & Agent (any harness)
 
@@ -323,11 +325,12 @@ project-root/
 ├── src/                      # Implementation files
 │   ├── sv_*.cpp              # C++ sources
 │   └── *.ixx/*.cppm          # Auto-generated Module files (in experimental)
+├── profiles/                 # Conan cross-compilation profiles
+├── tools/stereo_cli/         # Tracked offline CLI and integration tests
 ├── benchmark/                # Cross-compile & on-board benchmark framework (kept, unused here)
 ├── .hetai/                   # hetai package matrix (cross-compile targets)
 ├── workspace/                # Agentic Coding work products (git-ignored)
-│   ├── stereo-migration-plan.md  # Implementation plan and result log
-│   └── tools/stereo_cli/     # Command-line consumer of the packaged library
+│   └── stereo-migration-plan.md  # Implementation plan and result log
 ├── docs/                     # Documentations root
 │   ├── doxygen/              # Doxygen system main root
 │   │   ├── dox/              # Pure documentations' folder (the only home of .dox/.cxx)
@@ -394,10 +397,10 @@ no leg compiles a module interface. Treat the feature as unverified until a leg 
 ## Platforms Support
 
 - **Desktop**: Windows, Linux, macOS — each is a build-and-run CI leg
-- **Embedded / cross-compiled**: **not supported for this project**. The pipeline needs OpenCV's
-  `calib3d`/`imgcodecs`, which are not cross-compilable to a baremetal MCU, and `cross_compile` is off in
-  `metadata.json`. `.github/workflows/cross-compile.yml` remains available for template-derived projects
-  that do not need OpenCV.
+- **RV1106 Linux**: manual cross-build and offline board verification are documented in
+  [`tools/stereo_cli/README.md`](tools/stereo_cli/README.md). This is not a CI-tested target.
+- **Baremetal MCU**: not supported by this project; the pipeline needs OpenCV `calib3d`/`imgcodecs`.
+  The template's cross-compile workflow remains disabled in `metadata.json`.
 
 ## Downstream Contract (HeT DevTools)
 
