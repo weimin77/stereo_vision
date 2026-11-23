@@ -94,7 +94,6 @@ void percentiles(const std::vector<float>& values, double (&out)[kPercentileCoun
         return;
     }
 
-    std::sort(finite.begin(), finite.end());
     const double last = static_cast<double>(finite.size() - 1);
     const double percentiles_in[3] = {kPercentLow, kPercentMid, kPercentHigh};
     for (std::size_t i = 0; i < kPercentileCount; ++i) {
@@ -102,7 +101,13 @@ void percentiles(const std::vector<float>& values, double (&out)[kPercentileCoun
         const auto lower = static_cast<std::size_t>(position);
         const auto upper = std::min(lower + 1, finite.size() - 1);
         const double weight = position - static_cast<double>(lower);
-        out[i] = static_cast<double>(finite[lower]) * (1.0 - weight) + static_cast<double>(finite[upper]) * weight;
+        std::nth_element(finite.begin(), finite.begin() + static_cast<std::ptrdiff_t>(lower), finite.end());
+        const double lower_value = static_cast<double>(finite[lower]);
+        if (upper != lower) {
+            std::nth_element(finite.begin() + static_cast<std::ptrdiff_t>(lower + 1),
+                             finite.begin() + static_cast<std::ptrdiff_t>(upper), finite.end());
+        }
+        out[i] = lower_value * (1.0 - weight) + static_cast<double>(finite[upper]) * weight;
     }
 }
 

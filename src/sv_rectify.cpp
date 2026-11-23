@@ -212,19 +212,13 @@ bool Rectifier::prepare(const Calibration& calibration, int width, int height, c
         crop = common;
     }
 
-    // A crop only moves the origin: focal lengths and the baseline column stay, the principal points shift.
-    proj1.at<double>(0, 2) -= static_cast<double>(crop.x);
-    proj1.at<double>(1, 2) -= static_cast<double>(crop.y);
-    proj2.at<double>(0, 2) -= static_cast<double>(crop.x);
-    proj2.at<double>(1, 2) -= static_cast<double>(crop.y);
-
     RectifyGeometry& geometry = impl.geometry;
     geometry.width = crop.width;
     geometry.height = crop.height;
     geometry.fx = proj1.at<double>(0, 0);
     geometry.fy = proj1.at<double>(1, 1);
-    geometry.cx = proj1.at<double>(0, 2);
-    geometry.cy = proj1.at<double>(1, 2);
+    geometry.cx = proj1.at<double>(0, 2) - static_cast<double>(crop.x);
+    geometry.cy = proj1.at<double>(1, 2) - static_cast<double>(crop.y);
     geometry.doffs = proj1.at<double>(0, 2) - proj2.at<double>(0, 2);
 
     const double translation_x = proj2.at<double>(0, kDisparityOffsetIndex) / geometry.fx;
@@ -263,14 +257,15 @@ bool Rectifier::prepare(const Calibration& calibration, int width, int height, c
     // The same maps applied to a white image mark the pixels that really carry source data;
     // without it the matcher cannot tell a black border from a black object. Built before the
     // maps are sliced or moved, because slicing would lose the uncropped coordinates.
-    const cv::Mat white(full_size, CV_8UC1, cv::Scalar(kValidMaskValue));
+    const cv::Mat white(input_size, CV_8UC1, cv::Scalar(kValidMaskValue));
     cv::Mat valid1;
     cv::Mat valid2;
     cv::remap(white, valid1, full1x, full1y, cv::INTER_NEAREST, cv::BORDER_CONSTANT, cv::Scalar(0));
     cv::remap(white, valid2, full2x, full2y, cv::INTER_NEAREST, cv::BORDER_CONSTANT, cv::Scalar(0));
-    impl.mask = (crop == full_rect) ? (valid1 & valid2) : (valid1(crop) & valid2(crop));
+    cv::Mat full_mask = valid1 & valid2;
     const cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(kMaskErodeKernel, kMaskErodeKernel));
-    cv::erode(impl.mask, impl.mask, kernel, cv::Point(-1, -1), kMaskErodeIterations);
+    cv::erode(full_mask, full_mask, kernel, cv::Point(-1, -1), kMaskErodeIterations);
+    impl.mask = (crop == full_rect) ? full_mask : full_mask(crop).clone();
 
     if (crop == full_rect) {
         impl.map1x = std::move(full1x);
