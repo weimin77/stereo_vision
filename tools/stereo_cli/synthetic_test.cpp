@@ -37,5 +37,38 @@ int main() {
         std::cerr << "Synthetic result is outside the expected range\n";
         return 1;
     }
+
+    config.matcher.match_filter_window = 9;
+    sv::Pipeline filtered(config);
+    if (!filtered.set_calibration(synthetic::pinhole_rig()) || !filtered.set_input_image(left, right) ||
+        !filtered.run()) {
+        std::cerr << "Filtered synthetic pipeline failed: " << filtered.last_error() << '\n';
+        return 1;
+    }
+    const double filtered_disparity = synthetic::median_of_finite(filtered.get_disparity_image().data);
+    if (!std::isfinite(filtered_disparity) || std::abs(filtered_disparity - shift) > disparity_tolerance ||
+        filtered.report().valid_ratio <= minimum_valid_ratio || filtered.report().valid_ratio > valid_ratio) {
+        std::cerr << "Photometric filtering did not preserve the known shift\n";
+        return 1;
+    }
+
+    // Standard deviation of an 8-bit patch cannot reach 255.
+    config.matcher.match_min_texture = 255.0;
+    sv::Pipeline rejected(config);
+    if (!rejected.set_calibration(synthetic::pinhole_rig()) || !rejected.set_input_image(left, right) ||
+        !rejected.run() || rejected.report().valid_ratio != 0.0 || !rejected.get_pointcloud().points.empty()) {
+        std::cerr << "Photometric rejection did not propagate to the point cloud\n";
+        return 1;
+    }
+
+    config.matcher.match_min_texture = 1.0;
+    config.depth_min_component_pixels = synthetic::kTestWidth * synthetic::kTestHeight + 1;
+    sv::Pipeline small_regions(config);
+    if (!small_regions.set_calibration(synthetic::pinhole_rig()) || !small_regions.set_input_image(left, right) ||
+        !small_regions.run() || small_regions.report().valid_ratio != 0.0 ||
+        !small_regions.get_pointcloud().points.empty()) {
+        std::cerr << "Small region rejection did not propagate to the point cloud\n";
+        return 1;
+    }
     return 0;
 }
