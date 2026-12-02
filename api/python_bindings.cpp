@@ -183,7 +183,10 @@ PYBIND11_MODULE(stereo_vision_python, m) {
         .def_readwrite("mode", &sv::SgbmParams::mode)
         .def_readwrite("padding", &sv::SgbmParams::padding)
         .def_readwrite("clahe", &sv::SgbmParams::clahe)
-        .def_readwrite("lr_max_diff_px", &sv::SgbmParams::lr_max_diff_px);
+        .def_readwrite("lr_max_diff_px", &sv::SgbmParams::lr_max_diff_px)
+        .def_readwrite("match_filter_window", &sv::SgbmParams::match_filter_window)
+        .def_readwrite("match_min_texture", &sv::SgbmParams::match_min_texture)
+        .def_readwrite("match_min_correlation", &sv::SgbmParams::match_min_correlation);
 
     py::class_<sv::RectifyOptions>(m, "RectifyOptions", "Rectification options")
         .def(py::init<>())
@@ -205,6 +208,8 @@ PYBIND11_MODULE(stereo_vision_python, m) {
         .def_readwrite("working_near_m", &sv::Config::working_near_m)
         .def_readwrite("working_far_m", &sv::Config::working_far_m)
         .def_readwrite("depth_min_m", &sv::Config::depth_min_m)
+        .def_readwrite("depth_min_component_pixels", &sv::Config::depth_min_component_pixels)
+        .def_readwrite("depth_component_max_disparity_delta_px", &sv::Config::depth_component_max_disparity_delta_px)
         .def_readwrite("depth_max_m", &sv::Config::depth_max_m)
         .def_readwrite("cloud_binary", &sv::Config::cloud_binary)
         .def_readwrite("cloud_keep_invalid", &sv::Config::cloud_keep_invalid)

@@ -1,6 +1,7 @@
 // Conan::ImportStart
 #include "sv_sgbm.hpp"
 
+#include <cmath>
 #include <limits>
 
 #include <opencv2/calib3d.hpp>
@@ -62,6 +63,61 @@ cv::Mat to_gray(const Image& image) {
     return gray;
 }
 
+cv::Mat local_stddev(const cv::Mat& image, cv::Size window, cv::Mat& mean) {
+    cv::blur(image, mean, window);
+    cv::Mat variance;
+    cv::sqrBoxFilter(image, variance, CV_32F, window);
+    cv::subtract(variance, mean.mul(mean), variance);
+    cv::max(variance, 0.0, variance);
+    cv::sqrt(variance, variance);
+    return variance;
+}
+
+void filter_photometric_matches(const cv::Mat& left, const cv::Mat& right, const SgbmParams& params,
+                                const cv::Mat& disparity, const cv::Mat& columns, const cv::Mat& rows,
+                                cv::Mat& accepted) {
+    const cv::Size window(params.match_filter_window, params.match_filter_window);
+    cv::Mat warped;
+    {
+        // Rejected neighbours use a same-column sample for the correlation window.
+        cv::Mat accepted_disparity = cv::Mat::zeros(disparity.size(), CV_32F);
+        disparity.copyTo(accepted_disparity, accepted);
+        cv::Mat map_x;
+        cv::repeat(columns, left.rows, 1, map_x);
+        cv::subtract(map_x, accepted_disparity, map_x);
+        accepted_disparity.release();
+        cv::Mat map_y;
+        cv::repeat(rows, 1, left.cols, map_y);
+        cv::bitwise_and(accepted, map_x >= 0, accepted);
+
+        cv::Mat right_float;
+        right.convertTo(right_float, CV_32F);
+        cv::Mat right_mean;
+        const cv::Mat right_texture = local_stddev(right_float, window, right_mean);
+        right_mean.release();
+        cv::Mat sampled_texture;
+        cv::remap(right_texture, sampled_texture, map_x, map_y, cv::INTER_LINEAR);
+        cv::bitwise_and(accepted, sampled_texture >= params.match_min_texture, accepted);
+        cv::remap(right_float, warped, map_x, map_y, cv::INTER_LINEAR);
+    }
+
+    // Measure texture on the original rectified images, before CLAHE can amplify sensor noise.
+    cv::Mat left_float;
+    left.convertTo(left_float, CV_32F);
+    cv::Mat left_mean;
+    const cv::Mat left_texture = local_stddev(left_float, window, left_mean);
+    cv::bitwise_and(accepted, left_texture >= params.match_min_texture, accepted);
+    cv::Mat warped_mean;
+    const cv::Mat warped_texture = local_stddev(warped, window, warped_mean);
+    cv::Mat covariance;
+    cv::blur(left_float.mul(warped), covariance, window);
+    cv::subtract(covariance, left_mean.mul(warped_mean), covariance);
+    // Compare covariance with the scaled denominator rather than dividing each pixel.
+    cv::Mat denominator = left_texture.mul(warped_texture);
+    cv::bitwise_and(accepted, denominator > 0, accepted);
+    cv::bitwise_and(accepted, covariance >= denominator * params.match_min_correlation, accepted);
+}
+
 } // namespace
 
 
@@ -91,6 +147,17 @@ bool sgbm_validate(const SgbmParams& params, std::string* error) {
         set_error(error, "lr_max_diff_px must be >= 0");
         return false;
     }
+    if (params.match_filter_window != 0 &&
+        (params.match_filter_window < kBlockMin || params.match_filter_window % 2 == 0)) {
+        set_error(error, "match_filter_window must be zero or an odd number >= 3");
+        return false;
+    }
+    if (!std::isfinite(params.match_min_texture) || params.match_min_texture < 0.0 ||
+        !std::isfinite(params.match_min_correlation) || params.match_min_correlation < -1.0 ||
+        params.match_min_correlation > 1.0) {
+        set_error(error, "match_min_texture must be finite and non-negative, and match_min_correlation within [-1, 1]");
+        return false;
+    }
     return true;
 }
 
@@ -109,6 +176,10 @@ bool sgbm_compute(const Image& left, const Image& right, const std::vector<std::
     }
     const int width = left.width;
     const int height = left.height;
+    if (params.match_filter_window > width || params.match_filter_window > height) {
+        set_error(error, "match_filter_window must fit within the image");
+        return false;
+    }
     if (params.num_disparities >= width) {
         set_error(error, "num_disparities must be smaller than the image width");
         return false;
@@ -124,14 +195,19 @@ bool sgbm_compute(const Image& left, const Image& right, const std::vector<std::
         return false;
     }
 
-    cv::Mat left_gray = to_gray(left);
-    cv::Mat right_gray = to_gray(right);
+    const cv::Mat left_original = to_gray(left);
+    const cv::Mat right_original = to_gray(right);
+    cv::Mat left_gray;
+    cv::Mat right_gray;
     if (params.clahe) {
         const cv::Size tile(params.clahe_tile_grid, params.clahe_tile_grid);
         const auto clahe_left = cv::createCLAHE(params.clahe_clip_limit, tile);
         const auto clahe_right = cv::createCLAHE(params.clahe_clip_limit, tile);
-        clahe_left->apply(left_gray, left_gray);
-        clahe_right->apply(right_gray, right_gray);
+        clahe_left->apply(left_original, left_gray);
+        clahe_right->apply(right_original, right_gray);
+    } else {
+        left_gray = left_original;
+        right_gray = right_original;
     }
     cv::Mat left_padded;
     cv::Mat right_padded;
@@ -206,6 +282,9 @@ bool sgbm_compute(const Image& left, const Image& right, const std::vector<std::
     cv::compare(sampled, 0.0, magnitude, cv::CMP_LT);
     cv::bitwise_and(accepted, magnitude, accepted);
     cv::bitwise_and(accepted, usable, accepted);
+    if (params.match_filter_window > 0) {
+        filter_photometric_matches(left_original, right_original, params, left_values, columns, rows, accepted);
+    }
 
     sampled.setTo(kInvalid);
     left_values.copyTo(sampled, accepted);

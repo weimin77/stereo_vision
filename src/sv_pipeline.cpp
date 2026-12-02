@@ -3,10 +3,13 @@
 
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <filesystem>
 #include <stdexcept>
 #include <string>
 #include <utility>
+
+#include <opencv2/calib3d.hpp>
 // Conan::ImportEnd
 
 namespace sv {
@@ -16,10 +19,33 @@ namespace {
 namespace fs = std::filesystem;
 
 constexpr double kZero = 0.0;
+constexpr int kDisparityScale = 16;
+constexpr auto kRejectedDisparity = std::numeric_limits<std::int16_t>::min();
+constexpr auto kInvalidDepth = std::numeric_limits<float>::quiet_NaN();
 
 std::string directory_of(const std::string& path) {
     const fs::path parent = fs::path(path).parent_path();
     return parent.empty() ? fs::current_path().string() : parent.string();
+}
+
+void remove_small_depth_regions(const Config& config, DisparityImage& disparity, DepthImage& depth) {
+    cv::Mat fixed(disparity.height, disparity.width, CV_16SC1);
+    auto* values = fixed.ptr<std::int16_t>();
+    for (std::size_t i = 0; i < depth.data.size(); ++i) {
+        // Use only points that passed the working depth bounds to connect each region.
+        values[i] = std::isfinite(depth.data[i]) ? static_cast<std::int16_t>(disparity.data[i] * kDisparityScale)
+                                                 : kRejectedDisparity;
+    }
+
+    const int max_delta =
+        static_cast<int>(std::lround(config.depth_component_max_disparity_delta_px * kDisparityScale));
+    cv::filterSpeckles(fixed, kRejectedDisparity, config.depth_min_component_pixels - 1, max_delta);
+    for (std::size_t i = 0; i < depth.data.size(); ++i) {
+        if (values[i] == kRejectedDisparity) {
+            disparity.data[i] = kInvalidDepth;
+            depth.data[i] = kInvalidDepth;
+        }
+    }
 }
 
 } // namespace
@@ -164,6 +190,14 @@ bool Pipeline::run() {
         impl.error = "left image is empty or inconsistent";
         return false;
     }
+    const auto& config = impl.config;
+    const double component_delta = config.depth_component_max_disparity_delta_px;
+    if (config.depth_min_component_pixels < 0 ||
+        !(component_delta >= 0 && component_delta <= std::numeric_limits<std::int16_t>::max() / kDisparityScale)) {
+        impl.error =
+            "depth component settings need a non-negative pixel count and disparity tolerance between 0 and 2047";
+        return false;
+    }
 
     const auto rectify_start = clock::now();
     std::string error;
@@ -195,6 +229,9 @@ bool Pipeline::run() {
                               impl.config.depth_max_m, impl.depth, &error)) {
         impl.error = "depth conversion failed: " + error;
         return false;
+    }
+    if (config.depth_min_component_pixels > 0) {
+        remove_small_depth_regions(config, impl.disparity, impl.depth);
     }
     const double depth_ms = std::chrono::duration<double, std::milli>(clock::now() - depth_start).count();
 

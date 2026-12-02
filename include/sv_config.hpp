@@ -59,6 +59,11 @@ struct Config {
 
     /// Keys that were present but not understood; the run continues without them.
     std::vector<std::string> warnings;
+
+    /// Discard connected disparity regions smaller than this many pixels. Zero disables cleanup.
+    int depth_min_component_pixels = 0;
+    /// Maximum disparity step between adjacent pixels in the same region, in pixels.
+    double depth_component_max_disparity_delta_px = 0.25;
 };
 
 /**

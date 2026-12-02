@@ -52,6 +52,12 @@ struct SgbmParams {
     int clahe_tile_grid = 8;
     /// Left-right consistency tolerance in pixels.
     double lr_max_diff_px = 1.5;
+    /// Odd photometric filter window in pixels. Zero disables the filter.
+    int match_filter_window = 0;
+    /// Minimum local standard deviation in both original rectified images, in 8-bit gray levels.
+    double match_min_texture = 1.0;
+    /// Minimum zero-mean normalized correlation after warping the right image.
+    double match_min_correlation = 0.1;
 };
 
 /**
@@ -70,7 +76,7 @@ bool sgbm_validate(const SgbmParams& params, std::string* error);
  * @brief [zh] 用 cv::StereoSGBM 计算视差图并做左右一致性检查
  *
  * The result is in pixels, at sub-pixel precision, with NaN marking pixels that failed
- * the validity range, the validity mask or the left-right consistency test.
+ * the validity range, validity mask, left-right consistency test or optional photometric filter.
  *
  * @param left left image, 1 or 3 channels / 左图，1 或 3 通道
  * @param right right image of the same size / 同尺寸右图

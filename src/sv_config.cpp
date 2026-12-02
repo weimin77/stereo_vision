@@ -56,6 +56,9 @@ const std::set<std::string>& known_keys() {
                                                "clahe_clip_limit",
                                                "clahe_tile_grid",
                                                "lr_max_diff_px",
+                                               "match_filter_window",
+                                               "match_min_texture",
+                                               "match_min_correlation",
                                                "median_size",
                                                "camera",
                                                "camera_file",
@@ -160,6 +163,9 @@ void apply_matcher(const cv::FileNode& node, Config& config) {
     read_int(node, "speckle_range", config.matcher.speckle_range);
     read_bool(node, "padding", config.matcher.padding);
     read_double(node, "lr_max_diff_px", config.matcher.lr_max_diff_px);
+    read_int(node, "match_filter_window", config.matcher.match_filter_window);
+    read_double(node, "match_min_texture", config.matcher.match_min_texture);
+    read_double(node, "match_min_correlation", config.matcher.match_min_correlation);
 
     std::string mode;
     if (read_string(node, "mode", mode) && !parse_mode(mode, config.matcher.mode)) {
@@ -216,6 +222,8 @@ void apply_camera(const cv::FileNode& node, Config& config) {
 void apply_depth(const cv::FileNode& node, Config& config) {
     read_double(node, "min_m", config.depth_min_m);
     read_double(node, "max_m", config.depth_max_m);
+    read_int(node, "min_component_pixels", config.depth_min_component_pixels);
+    read_double(node, "component_max_disparity_delta_px", config.depth_component_max_disparity_delta_px);
 }
 
 void apply_pointcloud(const cv::FileNode& node, Config& config) {
