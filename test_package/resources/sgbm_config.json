@@ -28,9 +28,7 @@
   },
 
   "calibration": {
-    "stereo_yml": "stereo.yml",
-    "left_mono_yml": "left_mono.yml",
-    "right_mono_yml": "right_mono.yml"
+    "stereo_yml": "stereo.yml"
   },
 
   "rectify": {

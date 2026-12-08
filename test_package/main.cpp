@@ -190,8 +190,7 @@ int main() {
 
     // The calibration is injected by absolute path because the paths written inside
     // sgbm_config.json are resolved against the process working directory.
-    if (!pipeline.set_calibration_files(resource("stereo.yml"), resource("left_mono.yml"),
-                                        resource("right_mono.yml"))) {
+    if (!pipeline.set_calibration_files(resource("stereo.yml"))) {
         std::cerr << "example: " << pipeline.last_error() << '\n';
         return 1;
     }

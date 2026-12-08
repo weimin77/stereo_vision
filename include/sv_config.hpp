@@ -36,8 +36,6 @@ struct Config {
     RectifyOptions rectify;
 
     std::string stereo_yml;
-    std::string left_mono_yml;
-    std::string right_mono_yml;
 
     double camera_fx = 0.0;
     double camera_baseline_m = 0.0;

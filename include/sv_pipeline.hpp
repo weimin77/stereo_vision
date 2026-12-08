@@ -57,17 +57,14 @@ class Pipeline {
     bool set_calibration(const Calibration& calibration);
 
     /**
-     * @brief [en] Load the calibration from a stereo file and optional per-camera files
-     * @brief [zh] 从双目文件与可选单目文件读取标定
+    * @brief [en] Load the calibration from a stereo file
+    * @brief [zh] 从双目文件读取标定
      * @param stereo_yml stereo.yml path / stereo.yml 路径
-     * @param left_mono_yml left intrinsics path, may be empty / 左目内参路径，可为空
-     * @param right_mono_yml right intrinsics path, may be empty / 右目内参路径，可为空
      * @return true on success; on failure last_error() explains why
      * @since 1.0
      * @exporter
      */
-    bool set_calibration_files(const std::string& stereo_yml, const std::string& left_mono_yml,
-                               const std::string& right_mono_yml); // NOLINT(bugprone-easily-swappable-parameters)
+    bool set_calibration_files(const std::string& stereo_yml);
 
     /**
      * @brief [en] Load the stereo pair from disk (jpg, jpeg, png or bmp)

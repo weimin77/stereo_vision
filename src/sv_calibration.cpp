@@ -55,28 +55,10 @@ bool read_vector(const cv::FileNode& node, std::vector<double>& out) {
     return true;
 }
 
-struct CameraSlot {
-    std::array<double, kMatrix3Size>* matrix;
-    std::vector<double>* distortion;
-};
-
 bool open_read(const std::string& path, cv::FileStorage& storage, std::string* error) {
     storage.open(path, cv::FileStorage::READ);
     if (!storage.isOpened()) {
         set_error(error, "cannot open calibration file: " + path);
-        return false;
-    }
-    return true;
-}
-
-bool apply_camera(const cv::FileStorage& storage, const CameraSlot& slot, const std::string& matrix_key,
-                  const std::string& distortion_key, std::string* error) {
-    if (!read_matrix(storage[matrix_key], slot.matrix->data(), kMatrix3Size)) {
-        set_error(error, "missing or malformed " + matrix_key + " (expected a 3x3 matrix)");
-        return false;
-    }
-    if (!read_vector(storage[distortion_key], *slot.distortion)) {
-        set_error(error, "missing or malformed " + distortion_key + " (expected a coefficient vector)");
         return false;
     }
     return true;
@@ -115,24 +97,6 @@ bool calibration_load_stereo(const std::string& path, Calibration& calibration, 
     }
 
     return calibration_valid(calibration, error);
-}
-
-bool calibration_override_left(const std::string& path, Calibration& calibration, std::string* error) { // NOLINT
-    cv::FileStorage storage;
-    if (!open_read(path, storage, error)) {
-        return false;
-    }
-    const CameraSlot slot{&calibration.m1, &calibration.d1};
-    return apply_camera(storage, slot, "M1", "D1", error);
-}
-
-bool calibration_override_right(const std::string& path, Calibration& calibration, std::string* error) { // NOLINT
-    cv::FileStorage storage;
-    if (!open_read(path, storage, error)) {
-        return false;
-    }
-    const CameraSlot slot{&calibration.m2, &calibration.d2};
-    return apply_camera(storage, slot, "M2", "D2", error);
 }
 
 bool calibration_valid(const Calibration& calibration, std::string* error) {

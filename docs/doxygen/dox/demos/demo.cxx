@@ -27,7 +27,7 @@ int main(int argc, char** argv) {
     sv::Pipeline pipeline{config};
 
     // 2. Calibration: stereo.yml is mandatory, the per-camera files override M/D when given.
-    if (!pipeline.set_calibration_files(config.stereo_yml, config.left_mono_yml, config.right_mono_yml)) {
+    if (!pipeline.set_calibration_files(config.stereo_yml)) {
         std::fprintf(stderr, "calibration: %s\n", pipeline.last_error().c_str());
         return 1;
     }

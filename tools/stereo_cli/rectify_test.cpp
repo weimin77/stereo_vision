@@ -34,8 +34,6 @@ int main(int argc, char** argv) {
     sv::Image right;
     if (!sv::config_load(directory + "/sgbm_config.json", config, &error) ||
         !sv::calibration_load_stereo(directory + "/stereo.yml", calibration, &error) ||
-        !sv::calibration_override_left(directory + "/left_mono.yml", calibration, &error) ||
-        !sv::calibration_override_right(directory + "/right_mono.yml", calibration, &error) ||
         !sv::image_load(directory + "/left_on.png", left, &error) ||
         !sv::image_load(directory + "/right_on.png", right, &error)) {
         std::cerr << "Scene load failed: " << error << '\n';

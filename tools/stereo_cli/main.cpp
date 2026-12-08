@@ -258,8 +258,6 @@ int main(int argc, char** argv) {
     // adopted when the file is really there.
     const std::string config_dir = directory_of(options.config);
     config.stereo_yml = resolve_against_config(config_dir, config.stereo_yml);
-    config.left_mono_yml = resolve_against_config(config_dir, config.left_mono_yml);
-    config.right_mono_yml = resolve_against_config(config_dir, config.right_mono_yml);
 
     if (config.stereo_yml.empty()) {
         std::fprintf(stderr, "config: calibration.stereo_yml is empty\n");
@@ -267,7 +265,7 @@ int main(int argc, char** argv) {
     }
 
     sv::Pipeline pipeline{config};
-    if (!pipeline.set_calibration_files(config.stereo_yml, config.left_mono_yml, config.right_mono_yml)) {
+    if (!pipeline.set_calibration_files(config.stereo_yml)) {
         std::fprintf(stderr, "calibration: %s\n", pipeline.last_error().c_str());
         return kExitConfig;
     }

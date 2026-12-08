@@ -168,8 +168,7 @@ TEST(Pipeline, SaveReportsAMissingDirectory) {
 
 TEST(Pipeline, CalibrationFilesLoadFromResources) {
     sv::Pipeline pipeline{test_config()};
-    ASSERT_TRUE(pipeline.set_calibration_files(resource("stereo.yml"), resource("left_mono.yml"),
-                                               resource("right_mono.yml")))
+    ASSERT_TRUE(pipeline.set_calibration_files(resource("stereo.yml")))
         << pipeline.last_error();
     EXPECT_TRUE(pipeline.last_error().empty());
 }
@@ -186,8 +185,6 @@ TEST(Config, LoadsTheSampleConfiguration) {
     EXPECT_NEAR(config.working_near_m, 0.07, 1e-9);
     EXPECT_NEAR(config.working_far_m, 0.25, 1e-9);
     EXPECT_EQ(config.stereo_yml, "stereo.yml");
-    EXPECT_EQ(config.left_mono_yml, "left_mono.yml");
-    EXPECT_EQ(config.right_mono_yml, "right_mono.yml");
     EXPECT_EQ(config.output_prefix, "oven");
     EXPECT_TRUE(config.cloud_binary);
     EXPECT_FALSE(config.cloud_keep_invalid);
@@ -223,5 +220,20 @@ TEST(Config, RejectsAMalformedConfiguration) {
     std::string error;
     EXPECT_FALSE(sv::config_load(path.string(), config, &error));
     EXPECT_FALSE(error.empty());
+    fs::remove(path);
+}
+
+TEST(Config, RejectsSingleCameraCalibrationPaths) {
+    const fs::path path = temporary_path("single_camera_config.json");
+    for (const char* key : {"left_mono_yml", "right_mono_yml"}) {
+        std::ofstream out(path);
+        out << "{ \"calibration\": { \"" << key << "\": \"mono.yml\" } }";
+        out.close();
+
+        sv::Config config;
+        std::string error;
+        EXPECT_FALSE(sv::config_load(path.string(), config, &error));
+        EXPECT_NE(error.find("stereo_yml"), std::string::npos) << error;
+    }
     fs::remove(path);
 }

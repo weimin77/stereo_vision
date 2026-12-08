@@ -61,7 +61,7 @@ can inspect the result before deciding which files to produce.
        sv::config_load("sgbm_config.json", config, &error);   // parameters only, no image paths
 
        sv::Pipeline pipeline{config};
-       pipeline.set_calibration_files(config.stereo_yml, config.left_mono_yml, config.right_mono_yml);
+      pipeline.set_calibration_files(config.stereo_yml);
        pipeline.set_input_image("left.png", "right.png");     // jpg, jpeg, png or bmp
        if (!pipeline.run()) {
            return 1;                                          // pipeline.last_error() holds the reason

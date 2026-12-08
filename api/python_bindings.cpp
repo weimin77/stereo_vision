@@ -48,9 +48,8 @@ class PipelineHandle {
   public:
     explicit PipelineHandle(const sv::Config& config) : pipeline_(config) {}
 
-    void set_calibration_files(const std::string& stereo_yml, const std::string& left_mono_yml,
-                               const std::string& right_mono_yml) {
-        if (!pipeline_.set_calibration_files(stereo_yml, left_mono_yml, right_mono_yml)) {
+    void set_calibration_files(const std::string& stereo_yml) {
+        if (!pipeline_.set_calibration_files(stereo_yml)) {
             throw std::runtime_error(pipeline_.last_error());
         }
     }
@@ -203,8 +202,6 @@ PYBIND11_MODULE(stereo_vision_python, m) {
         .def_readwrite("matcher", &sv::Config::matcher)
         .def_readwrite("rectify", &sv::Config::rectify)
         .def_readwrite("stereo_yml", &sv::Config::stereo_yml)
-        .def_readwrite("left_mono_yml", &sv::Config::left_mono_yml)
-        .def_readwrite("right_mono_yml", &sv::Config::right_mono_yml)
         .def_readwrite("working_near_m", &sv::Config::working_near_m)
         .def_readwrite("working_far_m", &sv::Config::working_far_m)
         .def_readwrite("depth_min_m", &sv::Config::depth_min_m)
@@ -274,8 +271,7 @@ PYBIND11_MODULE(stereo_vision_python, m) {
 
     py::class_<PipelineHandle>(m, "Pipeline", "Rectify, match, convert to depth, expose results")
         .def(py::init<const sv::Config&>(), py::arg("config"))
-        .def("set_calibration_files", &PipelineHandle::set_calibration_files, py::arg("stereo_yml"),
-             py::arg("left_mono_yml") = std::string(), py::arg("right_mono_yml") = std::string())
+        .def("set_calibration_files", &PipelineHandle::set_calibration_files, py::arg("stereo_yml"))
         .def("set_input_image", &PipelineHandle::set_input_image, py::arg("left_path"), py::arg("right_path"))
         .def("run", &PipelineHandle::run, "Rectify, match and convert to depth; writes nothing")
         .def("disparity", &PipelineHandle::disparity, "Cached disparity map (copy)")

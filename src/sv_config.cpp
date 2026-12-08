@@ -210,8 +210,6 @@ void apply_rectify(const cv::FileNode& node, Config& config) {
 
 void apply_calibration_paths(const cv::FileNode& node, Config& config) {
     read_string(node, "stereo_yml", config.stereo_yml);
-    read_string(node, "left_mono_yml", config.left_mono_yml);
-    read_string(node, "right_mono_yml", config.right_mono_yml);
 }
 
 void apply_camera(const cv::FileNode& node, Config& config) {
@@ -300,6 +298,12 @@ bool config_load(const std::string& path, Config& config, std::string* error) { 
     }
     if (!root.isMap()) {
         set_error(error, "configuration must be a JSON object: " + path);
+        return false;
+    }
+
+    const cv::FileNode calibration = root["calibration"];
+    if (!calibration.empty() && (!calibration["left_mono_yml"].empty() || !calibration["right_mono_yml"].empty())) {
+        set_error(error, "single-camera calibration files are no longer supported; put both cameras in stereo_yml");
         return false;
     }
 

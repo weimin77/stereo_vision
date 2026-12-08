@@ -108,20 +108,11 @@ bool Pipeline::set_calibration(const Calibration& calibration) {
     return true;
 }
 
-bool Pipeline::set_calibration_files(const std::string& stereo_yml, const std::string& left_mono_yml,
-                                     const std::string& right_mono_yml) { // NOLINT
+bool Pipeline::set_calibration_files(const std::string& stereo_yml) {
     Impl& impl = *impl_;
     Calibration calibration;
     std::string error;
     if (!calibration_load_stereo(stereo_yml, calibration, &error)) {
-        impl.error = error;
-        return false;
-    }
-    if (!left_mono_yml.empty() && !calibration_override_left(left_mono_yml, calibration, &error)) {
-        impl.error = error;
-        return false;
-    }
-    if (!right_mono_yml.empty() && !calibration_override_right(right_mono_yml, calibration, &error)) {
         impl.error = error;
         return false;
     }

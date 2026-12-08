@@ -27,8 +27,7 @@ sv::Pipeline oven_pipeline() {
     EXPECT_TRUE(sv::config_load(resource("sgbm_config.json"), config, &error)) << error;
 
     sv::Pipeline pipeline{config};
-    EXPECT_TRUE(pipeline.set_calibration_files(resource("stereo.yml"), resource("left_mono.yml"),
-                                               resource("right_mono.yml")))
+    EXPECT_TRUE(pipeline.set_calibration_files(resource("stereo.yml")))
         << pipeline.last_error();
     EXPECT_TRUE(pipeline.set_input_image(resource("left_on.png"), resource("right_on.png")))
         << pipeline.last_error();
@@ -41,9 +40,6 @@ TEST(Oven, CalibrationCarriesTheScaledSceneIntrinsics) {
     sv::Calibration calibration;
     std::string error;
     ASSERT_TRUE(sv::calibration_load_stereo(resource("stereo.yml"), calibration, &error)) << error;
-    ASSERT_TRUE(sv::calibration_override_left(resource("left_mono.yml"), calibration, &error)) << error;
-    ASSERT_TRUE(sv::calibration_override_right(resource("right_mono.yml"), calibration, &error)) << error;
-
     EXPECT_NEAR(calibration.m1[0], kSceneFocalPx, 1e-9);
     EXPECT_NEAR(calibration.m2[0], kSceneFocalPx, 1e-9);
     EXPECT_NEAR(calibration.m1[2], 319.5, 1e-9);
@@ -85,8 +81,7 @@ TEST(Oven, DownscaledPipelinePreservesDepthAndCoverage) {
     std::string error;
     ASSERT_TRUE(sv::config_load(resource("sgbm_rv1106_320.json"), config, &error)) << error;
     sv::Pipeline pipeline{config};
-    ASSERT_TRUE(pipeline.set_calibration_files(resource("stereo.yml"), resource("left_mono.yml"),
-                                               resource("right_mono.yml")))
+    ASSERT_TRUE(pipeline.set_calibration_files(resource("stereo.yml")))
         << pipeline.last_error();
     ASSERT_TRUE(pipeline.set_input_image(resource("left_on.png"), resource("right_on.png"))) << pipeline.last_error();
     ASSERT_TRUE(pipeline.run()) << pipeline.last_error();
