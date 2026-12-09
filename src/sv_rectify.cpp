@@ -143,7 +143,7 @@ bool Rectifier::prepare(const Calibration& calibration, int width, int height, c
         geometry.fy = calibration.m1[4];
         geometry.cx = calibration.m1[2];
         geometry.cy = calibration.m1[5];
-        geometry.doffs = 0.0;
+        geometry.doffs = calibration.m1[2] - calibration.m2[2];
         if (calibration.has_extrinsics) {
             const double tx = calibration.t[0];
             const double ty = calibration.t[1];

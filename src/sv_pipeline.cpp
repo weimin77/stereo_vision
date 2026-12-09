@@ -64,6 +64,9 @@ struct Pipeline::Impl {
     RectifiedPair rectified;
     DisparityImage disparity;
     DepthImage depth;
+    Image confidence;
+    Image rgb;
+    RgbCalibration rgb_calibration;
     mutable PointCloud cloud;
     mutable bool cloud_dirty = true;
     RunReport report;
@@ -153,6 +156,7 @@ bool Pipeline::set_input_image(const Image& left, const Image& right) { // NOLIN
         impl.error = "left and right images must share one channel count";
         return false;
     }
+    impl.rgb = Image(); // a new stereo capture must explicitly receive its RGB image
     impl.left = left;
     impl.right = right;
     impl.left_path.clear();
@@ -208,8 +212,20 @@ bool Pipeline::run() {
         impl.error = "matcher parameters rejected: " + error;
         return false;
     }
-    if (!sgbm_compute(impl.rectified.left, impl.rectified.right, impl.rectified.valid_mask, params, impl.disparity,
-                      &error)) {
+    impl.confidence = Image();
+    bool matched = false;
+    if (config.matcher_backend == "native_v03") {
+        matched =
+            native_compute(impl.rectified.left, impl.rectified.right, impl.rectified.valid_mask, params.min_disparity,
+                           params.num_disparities, config.native, impl.disparity, impl.confidence, &error);
+    } else if (config.matcher_backend == "sgbm") {
+        matched = sgbm_compute(impl.rectified.left, impl.rectified.right, impl.rectified.valid_mask, params,
+                               impl.disparity, &error);
+    } else {
+        impl.error = "unknown matcher_backend: " + config.matcher_backend;
+        return false;
+    }
+    if (!matched) {
         impl.error = "matching failed: " + error;
         return false;
     }
@@ -303,7 +319,11 @@ bool Pipeline::save_depth_image(const std::string& path, bool colorize) const {
     Impl& impl = *impl_;
     impl.require_result();
     std::string error;
-    if (!depth_save(path, impl.depth, &error, colorize)) {
+    const bool fixed = colorize && impl.config.render_far_m > impl.config.render_near_m;
+    const bool saved =
+        fixed ? depth_render_save(path, impl.depth, impl.config.render_near_m, impl.config.render_far_m, &error)
+              : depth_save(path, impl.depth, &error, colorize);
+    if (!saved) {
         impl.error = error;
         return false;
     }
@@ -326,6 +346,36 @@ bool Pipeline::save_pointcloud(const std::string& path) const {
     }
     impl.error.clear();
     return true;
+}
+
+bool Pipeline::set_rgb_image(const Image& rgb, const RgbCalibration& calibration) {
+    if (!rgb_validate(rgb, calibration, &impl_->error))
+        return false;
+    impl_->rgb = rgb;
+    impl_->rgb_calibration = calibration;
+    impl_->error.clear();
+    return true;
+}
+
+bool Pipeline::set_rgb_image(const std::string& path, const std::string& calibration_path) {
+    Image rgb;
+    RgbCalibration calibration;
+    if (!image_load(path, rgb, &impl_->error) || !rgb_calibration_load(calibration_path, calibration, &impl_->error))
+        return false;
+    return set_rgb_image(rgb, calibration);
+}
+
+void Pipeline::clear_rgb_image() { impl_->rgb = Image(); }
+
+bool Pipeline::save_rgb_pointcloud(const std::string& path) const {
+    impl_->require_result();
+    return rgb_pointcloud_save(path, impl_->depth, impl_->rectifier.geometry(), impl_->rgb, impl_->rgb_calibration,
+                               impl_->config.rgb_occlusion_m, &impl_->error);
+}
+
+const Image& Pipeline::get_confidence_image() const {
+    impl_->require_result();
+    return impl_->confidence;
 }
 
 const RectifiedPair& Pipeline::rectified() const {

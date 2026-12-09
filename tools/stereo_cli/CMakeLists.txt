@@ -40,6 +40,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     )
     set_tests_properties(stereo_cli_output PROPERTIES DEPENDS stereo_cli_oven)
     add_test(NAME stereo_cli_synthetic COMMAND stereo_cli_synthetic_test)
+    add_executable(stereo_cli_native_test native_test.cpp)
+    target_include_directories(stereo_cli_native_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../test_package/test/unit")
+    target_link_libraries(stereo_cli_native_test PRIVATE stereo_vision::stereo_vision)
+    add_test(NAME stereo_cli_native COMMAND stereo_cli_native_test "${CMAKE_CURRENT_BINARY_DIR}/native_test_output")
+
     add_test(
         NAME stereo_cli_rectify
         COMMAND stereo_cli_rectify_test "${CMAKE_CURRENT_SOURCE_DIR}/../../test_package/resources"

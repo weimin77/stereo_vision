@@ -6,6 +6,7 @@
 
 #include "sv_rectify.hpp"
 #include "sv_sgbm.hpp"
+#include "sv_native.hpp"
 #include "sv_types.hpp"
 // Conan::ImportEnd
 
@@ -33,6 +34,8 @@ inline constexpr int kDisparityStep = 16;
 struct Config {
     std::string profile;
     SgbmParams matcher;
+    std::string matcher_backend = "sgbm"; ///< sgbm or native_v03.
+    NativeParams native;
     RectifyOptions rectify;
 
     std::string stereo_yml;
@@ -54,6 +57,10 @@ struct Config {
     std::string output_prefix = "stereo";
     bool save_rectified = false;
     bool show_window = false;
+    bool cloud_rgb = false;
+    double rgb_occlusion_m = 0.0;
+    double render_near_m = 0.0;
+    double render_far_m = 0.0;
 
     /// Keys that were present but not understood; the run continues without them.
     std::vector<std::string> warnings;

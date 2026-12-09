@@ -470,3 +470,75 @@ commit-base-versioning mechanism has been removed.)
 ## License
 
 [Apache-2.0] - See included LICENSE file for details.
+
+
+## Native V0.3 matcher / 自研双目匹配后端
+
+The existing SGBM backend is the default; select `"matcher_backend": "native_v03"`
+in JSON to use the unchanged V0.3 BT/Census + SGM + NEON core in `src/detail/v03/`.
+Public interfaces use the existing `sv` namespace and metre-valued `DepthImage`.
+The native matching algorithm does not introduce a new dependency; the enclosing
+repository continues to use its existing OpenCV dependency for images, configuration
+and rectification. The native parameters (absolute P1/P2, not block-size factors)
+are in `include/sv_native.hpp` and may be overridden in `profiles[profile].native`.
+The shared disparity window is `min_disparity` / `num_disparities`.
+D405 Y8 is already rectified: use `rectify.enabled=false`.
+
+Example configuration and D405 calibration files: `test_package/resources/D405/native_config.json`,
+`native_stereo.yml` and `native_rgb_calib.txt`. Profiles: dense, balanced, precise.
+These are tuned for the current D405 scene; 0..31 disparity candidates and
+0.25–6.5 m depth bounds are not the full D405 operating range.
+
+### C++ usage
+
+```cpp
+sv::Config config;
+std::string error;
+if (!sv::config_load("native_config.json", config, &error)) {
+    throw std::runtime_error(error);
+}
+sv::Pipeline pipeline(config);
+if (!pipeline.set_calibration_files("native_stereo.yml") ||
+    !pipeline.set_input_image("left.png", "right.png") ||
+    !pipeline.run()) {
+    throw std::runtime_error(pipeline.last_error());
+}
+const auto& depth = pipeline.get_depth_image();  // metres, NaN invalid
+const auto& confidence = pipeline.get_confidence_image(); // native matcher only
+pipeline.save_depth_image("depth.png");          // uint16 millimetres
+pipeline.save_depth_image("depth_color.png", true); // fixed color scale if configured
+pipeline.save_pointcloud("cloud.ply");          // XYZ only
+if (pipeline.set_rgb_image("rgb.png", "native_rgb_calib.txt")) {
+    pipeline.save_rgb_pointcloud("cloud_rgb.ply"); // optional XYZRGB binary PLY
+}
+```
+
+RGB input is optional and injected by the caller, not loaded by run().
+The provided RGB extrinsics transform **rectified left/depth** coordinates to RGB;
+rotation is row-major, translation metres. The point cloud stays in left/depth coordinates.
+For new stereo input call set_rgb_image again; the old color input is cleared.
+For a nonrectified rig compose the raw left-to-RGB extrinsics with the inverse of
+left rectification before passing them. No RGB input changes the matcher result.
+Colored output is binary PLY of valid points; the ordinary XYZ PCD/PLY options remain unchanged.
+`pointcloud.rgb` requests RGB input in the CLI; the library color save remains explicit.
+`pointcloud.rgb_occlusion_m` optionally enables nearest-pixel occlusion rejection.
+`output.render_depth_m` selects the fixed PNG display range; absent it, the original
+dynamic render is used. With a fixed range the colorized output must be PNG.
+
+### CLI
+
+```sh
+stereo_cli ir_left_20261208-161449.png ir_right_20261208-161449.png native_config.json \
+  --rgb rgb_20261208-161449.png --rgb-calib native_rgb_calib.txt --out-dir results
+```
+
+Omit both RGB flags for geometry-only output (default). The CLI saves ordinary
+XYZ PCD and PLY plus optional XYZRGB PLY, raw depth and disparity PNG, and
+colorized PNG. Existing invocation and default SGBM are unchanged.
+
+Build through the same CMake/Conan profile as before. Integration verification
+used the repository root CMake and its previously generated RV1106 Conan
+toolchain/dependency targets, with a newly built local library rather than
+reusing the cached old stereo_vision package. `conan create` packages the new
+modules together with the existing ones; the GitHub Actions pipelines have not
+been run for this change.

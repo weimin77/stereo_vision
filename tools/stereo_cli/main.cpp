@@ -57,6 +57,8 @@ struct Options {
     std::string out_dir;
     std::string prefix;
     std::string resources;
+    std::string rgb;
+    std::string rgb_calib;
     bool want_cloud = true;
     bool demo = false;
 };
@@ -71,6 +73,7 @@ void usage(const char* program) {
                 "  --resources DIR   scene directory, overriding the compiled-in default\n"
                 "  --out-dir DIR     override output.directory from the config\n"
                 "  --prefix P        override output.prefix from the config\n"
+                "  --rgb FILE --rgb-calib FILE  optional synchronized RGB image and calibration\n"
                 "  --no-cloud        skip the point cloud, which is the expensive artefact\n",
                 program, program);
 }
@@ -132,6 +135,10 @@ bool parse(int argc, char** argv, Options& options) {
             options.prefix = argv[++i];
         } else if (argument == "--resources" && i + 1 < argc) {
             options.resources = argv[++i];
+        } else if (argument == "--rgb" && i + 1 < argc) {
+            options.rgb = argv[++i];
+        } else if (argument == "--rgb-calib" && i + 1 < argc) {
+            options.rgb_calib = argv[++i];
         } else if (argument == "--demo") {
             options.demo = true;
         } else if (argument == "--no-cloud") {
@@ -273,6 +280,15 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "input: %s\n", pipeline.last_error().c_str());
         return kExitConfig;
     }
+    if (options.rgb.empty() != options.rgb_calib.empty() ||
+        (options.want_cloud && config.cloud_rgb && options.rgb.empty())) {
+        std::fprintf(stderr, "RGB output requires --rgb and --rgb-calib\n");
+        return kExitConfig;
+    }
+    if (!options.rgb.empty() && !pipeline.set_rgb_image(options.rgb, options.rgb_calib)) {
+        std::fprintf(stderr, "RGB input: %s\n", pipeline.last_error().c_str());
+        return kExitConfig;
+    }
     const Clock::time_point loaded = Clock::now();
 
     if (!pipeline.run()) {
@@ -349,6 +365,14 @@ int main(int argc, char** argv) {
         }
         std::printf("wrote    %s\n", pcd_path.c_str());
         std::printf("wrote    %s\n", ply_path.c_str());
+        if (!options.rgb.empty()) {
+            const std::string rgb_path = join_path(directory, prefix + "cloud_rgb.ply");
+            if (!pipeline.save_rgb_pointcloud(rgb_path)) {
+                std::fprintf(stderr, "save: %s\n", pipeline.last_error().c_str());
+                return kExitWrite;
+            }
+            std::printf("wrote    %s\n", rgb_path.c_str());
+        }
         const Clock::time_point cloud_start = Clock::now();
         const sv::PointCloud& cloud = pipeline.get_pointcloud();
         const double cloud_ms = elapsed_ms(cloud_start, Clock::now());

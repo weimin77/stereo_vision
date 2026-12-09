@@ -12,6 +12,7 @@
 #include "sv_rectify.hpp"
 #include "sv_sgbm.hpp"
 #include "sv_types.hpp"
+#include "sv_rgb.hpp"
 // Conan::ImportEnd
 
 namespace sv {
@@ -97,6 +98,17 @@ class Pipeline {
      * @exporter
      */
     bool run();
+
+    /// Optional RGB input, in the same capture as the stereo pair.
+    bool set_rgb_image(const Image& rgb, const RgbCalibration& calibration);
+    bool set_rgb_image(const std::string& image_path, const std::string& calibration_path);
+    void clear_rgb_image();
+
+    /// Save XYZRGB PLY without changing the cached XYZ geometry.
+    bool save_rgb_pointcloud(const std::string& path) const;
+
+    /// Native matcher confidence (8-bit, 0 invalid); empty for the SGBM backend.
+    const Image& get_confidence_image() const;
 
     /**
      * @brief [en] Disparity map of the last successful run

@@ -37,6 +37,8 @@ std::string lower(const std::string& text) {
 const std::set<std::string>& known_keys() {
     static const std::set<std::string> keys = {"profile",
                                                "profiles",
+                                               "matcher_backend",
+                                               "native",
                                                "calibration",
                                                "rectify",
                                                "working_depth_m",
@@ -151,6 +153,40 @@ bool parse_mode(const std::string& text, SgbmMode& mode) {
 
 /// Keys a profile may override: only the matcher block, as in the reference pipeline.
 void apply_matcher(const cv::FileNode& node, Config& config) {
+    read_string(node, "matcher_backend", config.matcher_backend);
+    const cv::FileNode native = node["native"];
+    if (!native.empty()) {
+        read_int(native, "census", config.native.census);
+        read_int(native, "paths", config.native.paths);
+        read_int(native, "box", config.native.box);
+        read_int(native, "bt_weight", config.native.bt_weight);
+        read_int(native, "ad_weight", config.native.ad_weight);
+        read_int(native, "census_weight", config.native.census_weight);
+        read_int(native, "p1", config.native.p1);
+        read_int(native, "p2", config.native.p2);
+        read_int(native, "gradient_scale", config.native.gradient_scale);
+        read_int(native, "uniqueness_pct", config.native.uniqueness_pct);
+        read_int(native, "min_texture", config.native.min_texture);
+        read_double(native, "lr_threshold", config.native.lr_threshold);
+        read_int(native, "speckle_size", config.native.speckle_size);
+        read_double(native, "speckle_diff", config.native.speckle_diff);
+        read_bool(native, "subpixel", config.native.subpixel);
+        read_bool(native, "neon", config.native.neon);
+        read_bool(native, "photo_refine", config.native.photo_refine);
+        read_int(native, "photo_radius", config.native.photo_radius);
+        read_int(native, "local_subpixel", config.native.local_subpixel);
+        read_int(native, "median_filter", config.native.median_filter);
+        read_int(native, "norm_radius", config.native.norm_radius);
+        read_int(native, "norm_gain", config.native.norm_gain);
+        read_int(native, "smooth_radius", config.native.smooth_radius);
+        read_int(native, "smooth_guide", config.native.smooth_guide);
+        read_int(native, "min_confidence", config.native.min_confidence);
+        read_double(native, "smooth_gate", config.native.smooth_gate);
+        read_int(native, "check_radius", config.native.check_radius);
+        read_double(native, "check_corr", config.native.check_corr);
+        read_double(native, "check_var", config.native.check_var);
+        read_int(native, "memory_limit_mib", config.native.memory_limit_mib);
+    }
     read_int(node, "min_disparity", config.matcher.min_disparity);
     read_int(node, "num_disparities", config.matcher.num_disparities);
     read_int(node, "block_size", config.matcher.block_size);
@@ -237,6 +273,8 @@ void apply_pointcloud(const cv::FileNode& node, Config& config) {
         }
     }
     read_bool(node, "keep_invalid", config.cloud_keep_invalid);
+    read_bool(node, "rgb", config.cloud_rgb);
+    read_double(node, "rgb_occlusion_m", config.rgb_occlusion_m);
 }
 
 void apply_output(const cv::FileNode& node, Config& config) {
@@ -244,6 +282,11 @@ void apply_output(const cv::FileNode& node, Config& config) {
     read_string(node, "prefix", config.output_prefix);
     read_bool(node, "save_rectified", config.save_rectified);
     read_bool(node, "show_window", config.show_window);
+    double range[2] = {config.render_near_m, config.render_far_m};
+    if (read_sequence(node, "render_depth_m", range)) {
+        config.render_near_m = range[0];
+        config.render_far_m = range[1];
+    }
 }
 
 void apply_root(const cv::FileNode& root, Config& config) {
@@ -331,6 +374,17 @@ bool config_load(const std::string& path, Config& config, std::string* error) { 
     if (config.matcher.num_disparities > 0 && config.matcher.num_disparities % kDisparityStep != 0) {
         set_error(error,
                   "num_disparities must be a multiple of 16, got " + std::to_string(config.matcher.num_disparities));
+        return false;
+    }
+    if (config.matcher_backend != "sgbm" && config.matcher_backend != "native_v03") {
+        set_error(error, "unknown matcher_backend: " + config.matcher_backend);
+        return false;
+    }
+    if (!std::isfinite(config.rgb_occlusion_m) || config.rgb_occlusion_m < 0 || !std::isfinite(config.render_near_m) ||
+        !std::isfinite(config.render_far_m) ||
+        ((config.render_near_m != 0 || config.render_far_m != 0) &&
+         !(config.render_near_m >= 0 && config.render_far_m > config.render_near_m))) {
+        set_error(error, "invalid RGB occlusion or render range");
         return false;
     }
     // num_disparities == 0 is legal here: config_resolve_window() derives it from
