@@ -1,7 +1,7 @@
 {
   "name": "stereo_vision",
   "target": "auto",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "team": "HeT-FTI",
   "license": "Apache-2.0",
   "description": "Stereo vision pipeline: epipolar rectification, SGBM matching, depth maps and point clouds",
