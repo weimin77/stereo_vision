@@ -35,38 +35,22 @@ std::string lower(const std::string& text) {
 
 /// Keys this schema understands; anything else is reported and ignored, never fatal.
 const std::set<std::string>& known_keys() {
-    static const std::set<std::string> keys = {"profile",
-                                               "profiles",
-                                               "matcher_backend",
-                                               "native",
-                                               "calibration",
-                                               "rectify",
-                                               "working_depth_m",
-                                               "min_disparity",
-                                               "num_disparities",
-                                               "padding",
-                                               "block_size",
-                                               "p1_factor",
-                                               "p2_factor",
-                                               "mode",
-                                               "uniqueness_ratio",
-                                               "pre_filter_cap",
-                                               "disp12_max_diff",
-                                               "speckle_window_size",
-                                               "speckle_range",
-                                               "preprocess",
-                                               "clahe_clip_limit",
-                                               "clahe_tile_grid",
-                                               "lr_max_diff_px",
-                                               "match_filter_window",
-                                               "match_min_texture",
-                                               "match_min_correlation",
-                                               "median_size",
-                                               "camera",
-                                               "camera_file",
-                                               "depth",
-                                               "pointcloud",
-                                               "output"};
+    static const std::set<std::string> keys = {"profile",           "profiles",
+                                               "matcher_backend",   "stereo",
+                                               "calibration",       "rectify",
+                                               "working_depth_m",   "min_disparity",
+                                               "num_disparities",   "padding",
+                                               "block_size",        "p1_factor",
+                                               "p2_factor",         "mode",
+                                               "uniqueness_ratio",  "pre_filter_cap",
+                                               "disp12_max_diff",   "speckle_window_size",
+                                               "speckle_range",     "preprocess",
+                                               "clahe_clip_limit",  "clahe_tile_grid",
+                                               "lr_max_diff_px",    "match_filter_window",
+                                               "match_min_texture", "match_min_correlation",
+                                               "median_size",       "camera",
+                                               "camera_file",       "depth",
+                                               "pointcloud",        "output"};
     return keys;
 }
 
@@ -154,38 +138,47 @@ bool parse_mode(const std::string& text, SgbmMode& mode) {
 /// Keys a profile may override: only the matcher block, as in the reference pipeline.
 void apply_matcher(const cv::FileNode& node, Config& config) {
     read_string(node, "matcher_backend", config.matcher_backend);
-    const cv::FileNode native = node["native"];
-    if (!native.empty()) {
-        read_int(native, "census", config.native.census);
-        read_int(native, "paths", config.native.paths);
-        read_int(native, "box", config.native.box);
-        read_int(native, "bt_weight", config.native.bt_weight);
-        read_int(native, "ad_weight", config.native.ad_weight);
-        read_int(native, "census_weight", config.native.census_weight);
-        read_int(native, "p1", config.native.p1);
-        read_int(native, "p2", config.native.p2);
-        read_int(native, "gradient_scale", config.native.gradient_scale);
-        read_int(native, "uniqueness_pct", config.native.uniqueness_pct);
-        read_int(native, "min_texture", config.native.min_texture);
-        read_double(native, "lr_threshold", config.native.lr_threshold);
-        read_int(native, "speckle_size", config.native.speckle_size);
-        read_double(native, "speckle_diff", config.native.speckle_diff);
-        read_bool(native, "subpixel", config.native.subpixel);
-        read_bool(native, "neon", config.native.neon);
-        read_bool(native, "photo_refine", config.native.photo_refine);
-        read_int(native, "photo_radius", config.native.photo_radius);
-        read_int(native, "local_subpixel", config.native.local_subpixel);
-        read_int(native, "median_filter", config.native.median_filter);
-        read_int(native, "norm_radius", config.native.norm_radius);
-        read_int(native, "norm_gain", config.native.norm_gain);
-        read_int(native, "smooth_radius", config.native.smooth_radius);
-        read_int(native, "smooth_guide", config.native.smooth_guide);
-        read_int(native, "min_confidence", config.native.min_confidence);
-        read_double(native, "smooth_gate", config.native.smooth_gate);
-        read_int(native, "check_radius", config.native.check_radius);
-        read_double(native, "check_corr", config.native.check_corr);
-        read_double(native, "check_var", config.native.check_var);
-        read_int(native, "memory_limit_mib", config.native.memory_limit_mib);
+    const cv::FileNode stereo = node["stereo"];
+    if (!stereo.empty()) {
+        read_int(stereo, "census", config.stereo.census);
+        read_int(stereo, "paths", config.stereo.paths);
+        read_int(stereo, "right_paths", config.stereo.right_paths);
+        read_int(stereo, "lr_fuse", config.stereo.lr_fuse);
+        read_int(stereo, "gradient_clip", config.stereo.gradient_clip);
+        read_int(stereo, "plane_radius", config.stereo.plane_radius);
+        read_int(stereo, "plane_gray", config.stereo.plane_gray);
+        read_double(stereo, "plane_gate", config.stereo.plane_gate);
+        read_double(stereo, "plane_alpha", config.stereo.plane_alpha);
+        read_int(stereo, "recover_radius", config.stereo.recover_radius);
+        read_double(stereo, "recover_gate", config.stereo.recover_gate);
+        read_int(stereo, "box", config.stereo.box);
+        read_int(stereo, "bt_weight", config.stereo.bt_weight);
+        read_int(stereo, "ad_weight", config.stereo.ad_weight);
+        read_int(stereo, "census_weight", config.stereo.census_weight);
+        read_int(stereo, "p1", config.stereo.p1);
+        read_int(stereo, "p2", config.stereo.p2);
+        read_int(stereo, "gradient_scale", config.stereo.gradient_scale);
+        read_int(stereo, "uniqueness_pct", config.stereo.uniqueness_pct);
+        read_int(stereo, "min_texture", config.stereo.min_texture);
+        read_double(stereo, "lr_threshold", config.stereo.lr_threshold);
+        read_int(stereo, "speckle_size", config.stereo.speckle_size);
+        read_double(stereo, "speckle_diff", config.stereo.speckle_diff);
+        read_bool(stereo, "subpixel", config.stereo.subpixel);
+        read_bool(stereo, "neon", config.stereo.neon);
+        read_bool(stereo, "photo_refine", config.stereo.photo_refine);
+        read_int(stereo, "photo_radius", config.stereo.photo_radius);
+        read_int(stereo, "local_subpixel", config.stereo.local_subpixel);
+        read_int(stereo, "median_filter", config.stereo.median_filter);
+        read_int(stereo, "norm_radius", config.stereo.norm_radius);
+        read_int(stereo, "norm_gain", config.stereo.norm_gain);
+        read_int(stereo, "smooth_radius", config.stereo.smooth_radius);
+        read_int(stereo, "smooth_guide", config.stereo.smooth_guide);
+        read_int(stereo, "min_confidence", config.stereo.min_confidence);
+        read_double(stereo, "smooth_gate", config.stereo.smooth_gate);
+        read_int(stereo, "check_radius", config.stereo.check_radius);
+        read_double(stereo, "check_corr", config.stereo.check_corr);
+        read_double(stereo, "check_var", config.stereo.check_var);
+        read_int(stereo, "memory_limit_mib", config.stereo.memory_limit_mib);
     }
     read_int(node, "min_disparity", config.matcher.min_disparity);
     read_int(node, "num_disparities", config.matcher.num_disparities);
@@ -376,7 +369,17 @@ bool config_load(const std::string& path, Config& config, std::string* error) { 
                   "num_disparities must be a multiple of 16, got " + std::to_string(config.matcher.num_disparities));
         return false;
     }
-    if (config.matcher_backend != "sgbm" && config.matcher_backend != "native_v03") {
+    if (config.stereo.right_paths != 0 && config.stereo.right_paths != 1 && config.stereo.right_paths != 2 &&
+        config.stereo.right_paths != 4 && config.stereo.right_paths != 5) {
+        set_error(error, "stereo right_paths must be 0, 1, 2, 4 or 5");
+        return false;
+    }
+    if (config.stereo.lr_fuse < 0 || config.stereo.lr_fuse > 4 ||
+        (config.stereo.paths != 4 && config.stereo.paths != 5 && config.stereo.paths != 8)) {
+        set_error(error, "stereo paths must be 4, 5 or 8; lr_fuse must be 0..4");
+        return false;
+    }
+    if (config.matcher_backend != "sgbm" && config.matcher_backend != "stereo") {
         set_error(error, "unknown matcher_backend: " + config.matcher_backend);
         return false;
     }

@@ -1,23 +1,23 @@
 // Conan::ImportStart
-#include "sv_native.hpp"
+#include "sv_stereo.hpp"
 #include <cmath>
 #include <exception>
 #include <limits>
 #include <stdexcept>
 #include <utility>
 // Conan::ImportEnd
-#include "detail/v03/stereo.hpp"
+#include "detail/stereo/stereo.hpp"
 
 namespace sv {
 
-bool native_compute(const Image& left, const Image& right, const std::vector<std::uint8_t>& mask, int min_disparity,
-                    int num_disparities, const NativeParams& params, DisparityImage& disparity, Image& confidence,
+bool stereo_compute(const Image& left, const Image& right, const std::vector<std::uint8_t>& mask, int min_disparity,
+                    int num_disparities, const StereoParams& params, DisparityImage& disparity, Image& confidence,
                     std::string* error) {
     try {
         if (!image_valid(left) || !image_valid(right) || left.width != right.width || left.height != right.height ||
             (!mask.empty() && mask.size() != static_cast<std::size_t>(left.width) * left.height) ||
             params.memory_limit_mib <= 0) {
-            throw std::invalid_argument("invalid native input or memory limit");
+            throw std::invalid_argument("invalid stereo input or memory limit");
         }
         Image lg, rg;
         image_to_gray(left, lg);
@@ -27,6 +27,15 @@ bool native_compute(const Image& left, const Image& right, const std::vector<std
         p.num_disp = num_disparities;
         p.census = params.census;
         p.paths = params.paths;
+        p.right_paths = params.right_paths;
+        p.lr_fuse = params.lr_fuse;
+        p.gradient_clip = params.gradient_clip;
+        p.plane_radius = params.plane_radius;
+        p.plane_gray = params.plane_gray;
+        p.plane_gate = params.plane_gate;
+        p.plane_alpha = params.plane_alpha;
+        p.recover_radius = params.recover_radius;
+        p.recover_gate = params.recover_gate;
         p.box = params.box;
         p.bt_weight = params.bt_weight;
         p.ad_weight = params.ad_weight;

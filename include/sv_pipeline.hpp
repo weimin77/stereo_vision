@@ -107,7 +107,7 @@ class Pipeline {
     /// Save XYZRGB PLY without changing the cached XYZ geometry.
     bool save_rgb_pointcloud(const std::string& path) const;
 
-    /// Native matcher confidence (8-bit, 0 invalid); empty for the SGBM backend.
+    /// Stereo matcher confidence (8-bit, 0 invalid); empty for the SGBM backend.
     const Image& get_confidence_image() const;
 
     /**

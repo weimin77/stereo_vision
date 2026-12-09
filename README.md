@@ -472,20 +472,24 @@ commit-base-versioning mechanism has been removed.)
 [Apache-2.0] - See included LICENSE file for details.
 
 
-## Native V0.3 matcher / 自研双目匹配后端
+## Stereo matcher / 自研双目匹配后端
 
-The existing SGBM backend is the default; select `"matcher_backend": "native_v03"`
-in JSON to use the unchanged V0.3 BT/Census + SGM + NEON core in `src/detail/v03/`.
+The existing SGBM backend is the default; select `"matcher_backend": "stereo"`
+in JSON to use the optimized BT/Census + SGM + NEON core in `src/detail/stereo/`.
 Public interfaces use the existing `sv` namespace and metre-valued `DepthImage`.
-The native matching algorithm does not introduce a new dependency; the enclosing
+The stereo matching algorithm does not introduce a new dependency; the enclosing
 repository continues to use its existing OpenCV dependency for images, configuration
-and rectification. The native parameters (absolute P1/P2, not block-size factors)
-are in `include/sv_native.hpp` and may be overridden in `profiles[profile].native`.
+and rectification. The stereo parameters (absolute P1/P2, not block-size factors)
+are in `include/sv_stereo.hpp` and may be overridden in `profiles[profile].stereo`.
 The shared disparity window is `min_disparity` / `num_disparities`.
 D405 Y8 is already rectified: use `rectify.enabled=false`.
 
-Example configuration and D405 calibration files: `test_package/resources/D405/native_config.json`,
-`native_stereo.yml` and `native_rgb_calib.txt`. Profiles: dense, balanced, precise.
+Example configuration and D405 calibration files: `test_package/resources/D405/stereo_config.json`,
+`stereo.yml` and `rgb_calib.txt`. Profiles: full (default), near, fast, ultra.
+Full is the recommended general-purpose profile. Near, fast and ultra restrict disparity to 10..25 px;
+fast and ultra use two horizontal right-view paths, and ultra reduces post-processing.
+These restricted profiles may produce false near matches for out-of-range objects. See
+[test performance](test_package/resources/D405/PERFORMANCE.md).
 These are tuned for the current D405 scene; 0..31 disparity candidates and
 0.25–6.5 m depth bounds are not the full D405 operating range.
 
@@ -494,21 +498,21 @@ These are tuned for the current D405 scene; 0..31 disparity candidates and
 ```cpp
 sv::Config config;
 std::string error;
-if (!sv::config_load("native_config.json", config, &error)) {
+if (!sv::config_load("stereo_config.json", config, &error)) {
     throw std::runtime_error(error);
 }
 sv::Pipeline pipeline(config);
-if (!pipeline.set_calibration_files("native_stereo.yml") ||
+if (!pipeline.set_calibration_files("stereo.yml") ||
     !pipeline.set_input_image("left.png", "right.png") ||
     !pipeline.run()) {
     throw std::runtime_error(pipeline.last_error());
 }
 const auto& depth = pipeline.get_depth_image();  // metres, NaN invalid
-const auto& confidence = pipeline.get_confidence_image(); // native matcher only
+const auto& confidence = pipeline.get_confidence_image(); // stereo matcher only
 pipeline.save_depth_image("depth.png");          // uint16 millimetres
 pipeline.save_depth_image("depth_color.png", true); // fixed color scale if configured
 pipeline.save_pointcloud("cloud.ply");          // XYZ only
-if (pipeline.set_rgb_image("rgb.png", "native_rgb_calib.txt")) {
+if (pipeline.set_rgb_image("rgb.png", "rgb_calib.txt")) {
     pipeline.save_rgb_pointcloud("cloud_rgb.ply"); // optional XYZRGB binary PLY
 }
 ```
@@ -528,8 +532,8 @@ dynamic render is used. With a fixed range the colorized output must be PNG.
 ### CLI
 
 ```sh
-stereo_cli ir_left_20261208-161449.png ir_right_20261208-161449.png native_config.json \
-  --rgb rgb_20261208-161449.png --rgb-calib native_rgb_calib.txt --out-dir results
+stereo_cli ir_left_20261208-161449.png ir_right_20261208-161449.png stereo_config.json \
+  --rgb rgb_20261208-161449.png --rgb-calib rgb_calib.txt --out-dir results
 ```
 
 Omit both RGB flags for geometry-only output (default). The CLI saves ordinary

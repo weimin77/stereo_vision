@@ -21,7 +21,7 @@ struct RgbCalibration {
     std::array<double, 3> translation{};                       ///< Metres.
 };
 
-/// Load the V0.3 RGB calibration text file (row-major R, metric t).
+/// Load the RGB calibration text file (row-major R, metric t).
 bool rgb_calibration_load(const std::string& path, RgbCalibration& calibration, std::string* error);
 /// Validate RGB input and calibration.
 bool rgb_validate(const Image& rgb, const RgbCalibration& calibration, std::string* error);

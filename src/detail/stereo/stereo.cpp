@@ -7,9 +7,10 @@
 #include <type_traits>
 #if defined(__ARM_NEON) || defined(__ARM_NEON__)
 #include <arm_neon.h>
-#define ST_NEON 1
+// Also gates the #if blocks below, so it cannot become a constexpr constant.
+#define ST_NEON 1 // NOLINT(cppcoreguidelines-macro-usage)
 #else
-#define ST_NEON 0
+#define ST_NEON 0 // NOLINT(cppcoreguidelines-macro-usage)
 #endif
 namespace stereo {
 namespace {
@@ -20,19 +21,25 @@ using Clock = std::chrono::steady_clock;
 double elapsed(Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); }
 void validate(int w, int h, const Params& p) {
     if (w < 16 || h < 16 || w > 8192 || h > 8192 || p.num_disp < 3 || p.num_disp > 512 || p.min_disp < -4096 ||
-        p.min_disp > 4096 || (p.census != 5 && p.census != 7) || (p.paths != 4 && p.paths != 8) ||
+        p.min_disp > 4096 || (p.census != 5 && p.census != 7) || (p.paths != 4 && p.paths != 5 && p.paths != 8) ||
         (p.box != 1 && p.box != 3 && p.box != 5 && p.box != 7 && p.box != 9 && p.box != 11 && p.box != 13 &&
          p.box != 15) ||
-        p.check_radius < 0 || p.check_radius > 16 || !(p.check_corr >= -1 && p.check_corr <= 1) ||
-        !(p.check_var >= 0) || !std::isfinite(p.check_var) || p.smooth_radius < 0 || p.smooth_radius > 8 ||
-        p.smooth_guide < 0 || p.smooth_guide > 255 || !(p.smooth_gate > 0) || !std::isfinite(p.smooth_gate) ||
-        p.min_confidence < 0 || p.min_confidence > 255 || p.photo_radius < 2 || p.photo_radius > 8 ||
-        p.norm_radius < 0 || p.norm_radius > 64 || p.norm_gain < 1 || p.norm_gain > 16 || p.local_subpixel < 0 ||
-        p.local_subpixel > 2 || p.median_filter < 0 || p.median_filter > 1 || p.bt_weight < 0 || p.bt_weight > 4 ||
-        p.ad_weight < 0 || p.ad_weight > 4 || p.census_weight < 0 || p.census_weight > 4 || p.p1 < 0 || p.p2 < p.p1 ||
-        p.p2 > 512 || p.gradient_scale < 1 || p.min_texture < 0 || p.min_texture > 255 || p.uniqueness_pct < 0 ||
-        p.uniqueness_pct > 100 || p.speckle_size < 0 || !std::isfinite(p.lr_threshold) ||
-        !std::isfinite(p.speckle_diff) || p.speckle_diff < 0 || p.memory_limit_mib == 0)
+        p.plane_radius < 0 || p.plane_radius > 12 || p.plane_gray < 0 || p.plane_gray > 255 ||
+        !(p.plane_gate > 0 && p.plane_gate <= 4) || !(p.plane_alpha >= 0 && p.plane_alpha <= 1) ||
+        p.recover_radius < 0 || p.recover_radius > 12 || !(p.recover_gate > 0 && p.recover_gate <= 1) ||
+        (p.recover_radius && (p.lr_threshold < 0 || !p.check_radius)) ||
+        (p.right_paths != 0 && p.right_paths != 1 && p.right_paths != 2 && p.right_paths != 4 && p.right_paths != 5) ||
+        p.gradient_clip < 7 || p.gradient_clip > 63 || p.lr_fuse < 0 || p.lr_fuse > 4 || p.check_radius < 0 ||
+        p.check_radius > 16 || !(p.check_corr >= -1 && p.check_corr <= 1) || !(p.check_var >= 0) ||
+        !std::isfinite(p.check_var) || p.smooth_radius < 0 || p.smooth_radius > 8 || p.smooth_guide < 0 ||
+        p.smooth_guide > 255 || !(p.smooth_gate > 0) || !std::isfinite(p.smooth_gate) || p.min_confidence < 0 ||
+        p.min_confidence > 255 || p.photo_radius < 2 || p.photo_radius > 8 || p.norm_radius < 0 || p.norm_radius > 64 ||
+        p.norm_gain < 1 || p.norm_gain > 16 || p.local_subpixel < 0 || p.local_subpixel > 2 || p.median_filter < 0 ||
+        p.median_filter > 1 || p.bt_weight < 0 || p.bt_weight > 4 || p.ad_weight < 0 || p.ad_weight > 4 ||
+        p.census_weight < 0 || p.census_weight > 4 || p.p1 < 0 || p.p2 < p.p1 || p.p2 > 512 || p.gradient_scale < 1 ||
+        p.min_texture < 0 || p.min_texture > 255 || p.uniqueness_pct < 0 || p.uniqueness_pct > 100 ||
+        p.speckle_size < 0 || !std::isfinite(p.lr_threshold) || !std::isfinite(p.speckle_diff) || p.speckle_diff < 0 ||
+        p.memory_limit_mib == 0)
         throw std::invalid_argument("invalid dimensions or SGM parameters");
 }
 template <class T> std::vector<T> census(const Image& im, int k, std::vector<uint8_t>& texture) {
@@ -95,7 +102,8 @@ Features features(const Image& im, const Params& p) {
                 int g = int(im.pixels[u * w + r]) - im.pixels[u * w + l] +
                         2 * (int(im.pixels[y * w + r]) - im.pixels[y * w + l]) + int(im.pixels[b * w + r]) -
                         im.pixels[b * w + l];
-                v[i] = gradient ? uint8_t(std::max(-31, std::min(31, g)) + 31) : im.pixels[i];
+                v[i] = gradient ? uint8_t(std::max(-p.gradient_clip, std::min(p.gradient_clip, g)) + p.gradient_clip)
+                                : im.pixels[i];
                 if (!gradient && p.norm_radius) {
                     int x0 = std::max(0, x - p.norm_radius), x1 = std::min(w, x + p.norm_radius + 1),
                         y0 = std::max(0, y - p.norm_radius), y1 = std::min(h, y + p.norm_radius + 1);
@@ -157,7 +165,8 @@ inline unsigned divide_box(unsigned v, int b) {
         return v;
     }
 }
-// valid disparities are contiguous, descriptor borders never treated as matches.
+// valid disparities are contiguous, descriptor borders never treated as
+// matches.
 template <class T>
 void costs(const std::vector<T>& a, const std::vector<T>& b, int w, int h, int x, int y, int sign, const Params& p,
            U16* c, int& lo, int& hi) {
@@ -210,14 +219,18 @@ void costs(const std::vector<T>& a, const std::vector<T>& b, int w, int h, int x
     for (; j <= hi; j++)
         c[j] = static_cast<U16>(hamming(T(av ^ row[x + sign * (p.min_disp + j)])));
 }
-// Hirschmuller normalized recurrence. prev/out have guard disparities at indices 0,D+1.
-U16 path_step(const U16* prev, U16 prev_min, const U16* c, U16* out, int D, int p1, int p2, bool neon) {
+// Hirschmuller normalized recurrence. prev/out have guard disparities at
+// indices 0,D+1.
+U16 path_step(const U16* prev, U16 prev_min, const U16* c, U16* out, int D, int p1, int p2, bool neon,
+              U16* sum = nullptr) {
     out[0] = out[D + 1] = INF;
     U16 m = INF;
     int j = 0;
     if (!prev) {
         for (; j < D; j++) {
             out[j + 1] = c[j];
+            if (sum)
+                sum[j] += c[j];
             m = std::min(m, c[j]);
         }
         return m;
@@ -231,6 +244,8 @@ U16 path_step(const U16* prev, U16 prev_min, const U16* c, U16* out, int D, int 
             v = vminq_u16(v, v2);
             v = vaddq_u16(vsubq_u16(v, vm), vld1q_u16(c + j));
             vst1q_u16(out + j + 1, v);
+            if (sum)
+                vst1q_u16(sum + j, vaddq_u16(vld1q_u16(sum + j), v));
             minv = vminq_u16(minv, v);
         }
         auto t = vmin_u16(vget_low_u16(minv), vget_high_u16(minv));
@@ -245,33 +260,37 @@ U16 path_step(const U16* prev, U16 prev_min, const U16* c, U16* out, int D, int 
         int a = std::min({int(prev[j + 1]), int(prev[j]) + p1, int(prev[j + 2]) + p1, int(prev_min) + p2});
         U16 v = U16(c[j] + a - prev_min);
         out[j + 1] = v;
+        if (sum)
+            sum[j] += v;
         m = std::min(m, v);
     }
     return m;
 }
-void add(U16* sum, const U16* path, int D, bool neon) {
-    int j = 0;
-#if ST_NEON
-    if (neon)
-        for (; j + 8 <= D; j += 8)
-            vst1q_u16(sum + j, vaddq_u16(vld1q_u16(sum + j), vld1q_u16(path + j + 1)));
-#else
-    (void)neon;
-#endif
-    for (; j < D; j++)
-        sum[j] += path[j + 1];
-}
 void select(const U16* s, int lo, int hi, const Params& p, float& d, uint8_t& confidence) {
     if (hi - lo < 2)
         return;
-    int best = lo;
-    for (int j = lo + 1; j <= hi; j++)
-        if (s[j] < s[best])
-            best = j;
-    int second = 65535;
-    for (int j = lo; j <= hi; j++)
-        if (std::abs(j - best) > 1)
-            second = std::min(second, int(s[j]));
+    auto range_min = [&](int a, int b) {
+        U16 m = 65535;
+        int j = a;
+#if ST_NEON
+        if (p.neon) {
+            auto v = vdupq_n_u16(65535);
+            for (; j + 7 <= b; j += 8)
+                v = vminq_u16(v, vld1q_u16(s + j));
+            auto t = vmin_u16(vget_low_u16(v), vget_high_u16(v));
+            t = vpmin_u16(t, t);
+            t = vpmin_u16(t, t);
+            m = vget_lane_u16(t, 0);
+        }
+#endif
+        for (; j <= b; j++)
+            m = std::min(m, s[j]);
+        return int(m);
+    };
+    int minimum = range_min(lo, hi), best = lo;
+    while (s[best] != minimum)
+        ++best;
+    int second = std::min(range_min(lo, best - 2), range_min(best + 2, hi));
     if (second == 65535)
         return;
     int gap = second - s[best];
@@ -286,8 +305,9 @@ void select(const U16* s, int lo, int hi, const Params& p, float& d, uint8_t& co
     d = p.min_disp + best + delta;
     confidence = uint8_t(std::min(255, gap * 255 / std::max(1, second)));
 }
-// Optional symmetric fractional shift, local zero-mean NCC. Never fills invalid pixels.
-// Keep the integer SGM winner, refine only inside its +/-0.5-pixel basin.
+// Optional symmetric fractional shift, local zero-mean NCC. Never fills invalid
+// pixels. Keep the integer SGM winner, refine only inside its +/-0.5-pixel
+// basin.
 float photo_refinement(const Image& a, const Image& b, int x, int y, int sign, float d, const Params& p) {
     int w = a.width, di = int(std::lround(d));
     int q = x + sign * di, rad = p.photo_radius;
@@ -337,15 +357,51 @@ DirectionResult solve(const Image& ref, const Image& target, const std::vector<T
                       const std::vector<uint8_t>& texture, const Features& fa, const Features& fb, int sign,
                       const Params& p) {
     int w = ref.width, h = ref.height, D = p.num_disp, K = D + 2;
+    const int paths = sign > 0 && p.right_paths ? p.right_paths : p.paths;
+    int penalty_lut[256];
+    for (int i = 0; i < 256; i++)
+        penalty_lut[i] = std::max(p.p1, p.p2 / (1 + i / p.gradient_scale));
     size_t n = size_t(w) * h;
     DirectionResult result{std::vector<float>(n, NANV), std::vector<uint8_t>(n, 0)};
     std::vector<U16> vol;
-    if (p.paths == 8)
+    if (paths == 8)
         vol.resize(n * D);
     // three cross-row paths (up-left, up, up-right); fourth path is horizontal.
     std::vector<U16> prev(3 * size_t(w) * K), curr(prev.size()), pm(3 * w), cm(3 * w), hp(K), hc(K), c(D), sum(D);
     auto raw_cost = [&](int x, int y, U16* dst, int& lo, int& hi) {
         size_t pos = size_t(y) * w + x;
+        if (p.bt_weight == 1 && !p.ad_weight && !p.census_weight) {
+            const int rad = p.census / 2;
+            lo = 1;
+            hi = 0;
+            if (x >= rad && x < w - rad && y >= rad && y < h - rad) {
+                const int mn = sign < 0 ? x - (w - rad - 1) : rad - x;
+                const int mx = sign < 0 ? x - rad : w - rad - 1 - x;
+                lo = std::max(0, mn - p.min_disp);
+                hi = std::min(D - 1, mx - p.min_disp);
+            }
+            if (lo > hi) {
+                std::fill(dst, dst + D, BAD);
+                return;
+            }
+            std::fill(dst, dst + lo, BAD);
+            std::fill(dst + hi + 1, dst + D, BAD);
+            int j = lo;
+#if ST_NEON
+            if (p.neon) {
+                auto cap = vdup_n_u8(p.gradient_clip);
+                for (; j + 7 <= hi; j += 8) {
+                    int q = x + sign * (p.min_disp + j) - (sign < 0 ? 7 : 0);
+                    auto v = vmin_u8(bt8(fa.grad[pos], fb.grad.data() + size_t(y) * w + q, sign), cap);
+                    vst1q_u16(dst + j, vmovl_u8(v));
+                }
+            }
+#endif
+            for (; j <= hi; j++)
+                dst[j] = U16(
+                    std::min(p.gradient_clip, bt(fa.grad[pos], fb.grad[size_t(y) * w + x + sign * (p.min_disp + j)])));
+            return;
+        }
         costs(a, b, w, h, x, y, sign, p, dst, lo, hi);
         if (p.bt_weight || p.ad_weight || p.census_weight != 1) {
             int j = lo;
@@ -356,7 +412,7 @@ DirectionResult solve(const Image& ref, const Image& target, const std::vector<T
                     size_t qi = size_t(y) * w + q;
                     auto v = vmulq_n_u16(vld1q_u16(dst + j), p.census_weight);
                     if (p.bt_weight) {
-                        auto b8 = vmin_u8(bt8(fa.grad[pos], fb.grad.data() + qi, sign), vdup_n_u8(31));
+                        auto b8 = vmin_u8(bt8(fa.grad[pos], fb.grad.data() + qi, sign), vdup_n_u8(p.gradient_clip));
                         v = vaddq_u16(v, vmulq_n_u16(vmovl_u8(b8), p.bt_weight));
                     }
                     if (p.ad_weight) {
@@ -370,7 +426,7 @@ DirectionResult solve(const Image& ref, const Image& target, const std::vector<T
                 size_t q = size_t(y) * w + x + sign * (p.min_disp + j);
                 int v = p.census_weight * dst[j];
                 if (p.bt_weight)
-                    v += p.bt_weight * std::min(31, bt(fa.grad[pos], fb.grad[q]));
+                    v += p.bt_weight * std::min(p.gradient_clip, bt(fa.grad[pos], fb.grad[q]));
                 if (p.ad_weight)
                     v += p.ad_weight * (std::min(63, bt(fa.raw[pos], fb.raw[q])) / 4);
                 dst[j] = U16(v);
@@ -388,9 +444,26 @@ DirectionResult solve(const Image& ref, const Image& target, const std::vector<T
         if (tags[slot] == y)
             return;
         U16* old = boxrows.data() + size_t(slot) * w * D;
+        auto update_vertical = [&](const U16* row, bool subtract) {
+            size_t i = 0;
+#if ST_NEON
+            if (p.neon)
+                for (; i + 8 <= vertical.size(); i += 8) {
+                    auto v = vld1q_u16(row + i);
+                    auto a = vld1q_u32(vertical.data() + i), b = vld1q_u32(vertical.data() + i + 4);
+                    auto lo = vmovl_u16(vget_low_u16(v)), hi = vmovl_u16(vget_high_u16(v));
+                    vst1q_u32(vertical.data() + i, subtract ? vsubq_u32(a, lo) : vaddq_u32(a, lo));
+                    vst1q_u32(vertical.data() + i + 4, subtract ? vsubq_u32(b, hi) : vaddq_u32(b, hi));
+                }
+#endif
+            for (; i < vertical.size(); i++)
+                if (subtract)
+                    vertical[i] -= row[i];
+                else
+                    vertical[i] += row[i];
+        };
         if (tags[slot] >= 0)
-            for (size_t i = 0; i < vertical.size(); i++)
-                vertical[i] -= old[i];
+            update_vertical(old, true);
         tags[slot] = y;
         for (int x = 0; x < w; x++) {
             int lo, hi;
@@ -417,10 +490,32 @@ DirectionResult solve(const Image& ref, const Image& target, const std::vector<T
             for (; j < D; j++)
                 z[j] = U16(a[j] - l[j] + r[j]);
         }
-        for (size_t i = 0; i < vertical.size(); i++)
-            vertical[i] += dst[i];
+        update_vertical(dst, false);
     };
-    for (int pass = 0; pass < (p.paths == 8 ? 2 : 1); pass++) {
+    // Fifth path: cache just one row, then scan it in the opposite horizontal
+    // direction.
+    std::vector<U16> rowcost((paths == 5 || paths == 2) ? size_t(w) * D : 0), rowsum(rowcost.size());
+    std::vector<int> rowlo((paths == 5 || paths == 2) ? w : 0), rowhi(rowlo.size());
+    auto choose = [&](int x, int y, size_t pos, int lo, int hi) {
+        if (texture[pos] >= p.min_texture) {
+            select(sum.data(), lo, hi, p, result.d[pos], result.conf[pos]);
+            if (p.subpixel && p.local_subpixel && std::isfinite(result.d[pos])) {
+                float v = result.d[pos];
+                int j = int(v >= 0 ? v + .5f : v - .5f) - p.min_disp;
+                if (j > lo && j < hi) {
+                    float aa = c[j - 1], bb = c[j], cc = c[j + 1], den = aa + cc - 2 * bb;
+                    if (den > 0 && bb <= aa && bb <= cc) {
+                        float local = std::max(-.5f, std::min(.5f, .5f * (aa - cc) / den));
+                        float d = p.min_disp + j + local;
+                        result.d[pos] = p.local_subpixel == 2 ? d : .5f * (d + result.d[pos]);
+                    }
+                }
+            }
+            if (p.subpixel && p.photo_refine && std::isfinite(result.d[pos]))
+                result.d[pos] = photo_refinement(ref, target, x, y, sign, result.d[pos], p);
+        }
+    };
+    for (int pass = 0; pass < (paths == 8 ? 2 : 1); pass++) {
         std::fill(tags.begin(), tags.end(), -1);
         std::fill(vertical.begin(), vertical.end(), 0);
         int step = pass ? -1 : 1;
@@ -446,32 +541,40 @@ DirectionResult solve(const Image& ref, const Image& target, const std::vector<T
                         int mn = sign < 0 ? x - (w - rad - 1) : rad - x, mx = sign < 0 ? x - rad : w - rad - 1 - x;
                         lo = std::max(0, mn - p.min_disp);
                         hi = std::min(D - 1, mx - p.min_disp);
-                        for (int j = lo; j <= hi; j++) {
-                            unsigned val = vertical[size_t(x) * D + j];
-                            c[j] = U16(divide_box(val, p.box));
-                        }
+                        int j = lo;
+#if ST_NEON
+                        if (p.neon && p.box == 5)
+                            for (; j + 7 <= hi; j += 8) {
+                                const auto* v = vertical.data() + size_t(x) * D + j;
+                                auto a = vaddq_u32(vld1q_u32(v), vdupq_n_u32(2));
+                                auto b = vaddq_u32(vld1q_u32(v + 4), vdupq_n_u32(2));
+                                auto aa = vmull_n_u16(vmovn_u32(a), 52429), bb = vmull_n_u16(vmovn_u32(b), 52429);
+                                vst1q_u16(c.data() + j, vcombine_u16(vshrn_n_u32(vshrq_n_u32(aa, 16), 2),
+                                                                     vshrn_n_u32(vshrq_n_u32(bb, 16), 2)));
+                            }
+#endif
+                        for (; j <= hi; j++)
+                            c[j] = U16(divide_box(vertical[size_t(x) * D + j], p.box));
                     }
                 }
                 std::fill(sum.begin(), sum.end(), 0);
                 auto p2_for = [&](size_t q) {
                     int diff = std::abs(int(ref.pixels[pos]) - int(ref.pixels[q]));
-                    return std::max(p.p1, p.p2 / (1 + diff / p.gradient_scale));
+                    return penalty_lut[diff];
                 };
                 hm = path_step(xi ? hp.data() : nullptr, hm, c.data(), hc.data(), D, p.p1,
-                               xi ? p2_for(size_t(y) * w + x - step) : p.p2, p.neon);
-                add(sum.data(), hc.data(), D, p.neon);
+                               xi ? p2_for(size_t(y) * w + x - step) : p.p2, p.neon, sum.data());
                 hp.swap(hc);
-                for (int k = 0; k < 3; k++) {
+                for (int k = 0; k < (paths >= 4 ? 3 : 0); k++) {
                     int px = x + (k - 1) * step;
                     size_t idx = size_t(k) * w + x;
                     bool ok = yi && px >= 0 && px < w;
                     size_t pi = size_t(k) * w + (ok ? px : 0);
                     U16* out = curr.data() + idx * K;
                     cm[idx] = path_step(ok ? prev.data() + pi * K : nullptr, ok ? pm[pi] : 0, c.data(), out, D, p.p1,
-                                        ok ? p2_for(size_t(y - step) * w + px) : p.p2, p.neon);
-                    add(sum.data(), out, D, p.neon);
+                                        ok ? p2_for(size_t(y - step) * w + px) : p.p2, p.neon, sum.data());
                 }
-                if (p.paths == 8 && !pass) {
+                if (paths == 8 && !pass) {
                     std::copy(sum.begin(), sum.end(), vol.data() + pos * D);
                     continue;
                 }
@@ -480,21 +583,39 @@ DirectionResult solve(const Image& ref, const Image& target, const std::vector<T
                     for (int j = 0; j < D; j++)
                         sum[j] += v[j];
                 }
-                if (texture[pos] >= p.min_texture) {
-                    select(sum.data(), lo, hi, p, result.d[pos], result.conf[pos]);
-                    if (p.subpixel && p.local_subpixel && std::isfinite(result.d[pos])) {
-                        int j = int(std::lround(result.d[pos])) - p.min_disp;
-                        if (j > lo && j < hi) {
-                            float aa = c[j - 1], bb = c[j], cc = c[j + 1], den = aa + cc - 2 * bb;
-                            if (den > 0 && bb <= aa && bb <= cc) {
-                                float local = std::max(-.5f, std::min(.5f, .5f * (aa - cc) / den));
-                                float d = p.min_disp + j + local;
-                                result.d[pos] = p.local_subpixel == 2 ? d : .5f * (d + result.d[pos]);
-                            }
-                        }
+                if ((paths == 5 || paths == 2)) {
+                    std::copy(c.begin(), c.end(), rowcost.data() + size_t(x) * D);
+                    std::copy(sum.begin(), sum.end(), rowsum.data() + size_t(x) * D);
+                    rowlo[x] = lo;
+                    rowhi[x] = hi;
+                } else {
+                    choose(x, y, pos, lo, hi);
+                }
+            }
+            if ((paths == 5 || paths == 2)) {
+                U16 m = 0;
+                for (int xi = 0; xi < w; xi++) {
+                    int x = x0 + step * (w - 1 - xi);
+                    size_t pos = size_t(y) * w + x;
+                    const U16* raw = rowcost.data() + size_t(x) * D;
+                    const U16* acc = rowsum.data() + size_t(x) * D;
+                    int penalty = p.p2;
+                    if (xi) {
+                        int diff = std::abs(int(ref.pixels[pos]) - int(ref.pixels[size_t(y) * w + x + step]));
+                        penalty = penalty_lut[diff];
                     }
-                    if (p.subpixel && p.photo_refine && std::isfinite(result.d[pos]))
-                        result.d[pos] = photo_refinement(ref, target, x, y, sign, result.d[pos], p);
+                    m = path_step(xi ? hp.data() : nullptr, m, raw, hc.data(), D, p.p1, penalty, p.neon);
+                    int j = 0;
+#if ST_NEON
+                    if (p.neon)
+                        for (; j + 8 <= D; j += 8)
+                            vst1q_u16(sum.data() + j, vaddq_u16(vld1q_u16(acc + j), vld1q_u16(hc.data() + j + 1)));
+#endif
+                    for (; j < D; j++)
+                        sum[j] = acc[j] + hc[j + 1];
+                    hp.swap(hc);
+                    std::copy(raw, raw + D, c.begin());
+                    choose(x, y, pos, rowlo[x], rowhi[x]);
                 }
             }
             prev.swap(curr);
@@ -531,7 +652,8 @@ void speckles(DirectionResult& v, int w, int h, const Params& p) {
                 }
         }
 }
-// Local photometric validation using disparity-warped right image; no reference depth.
+// Local photometric validation using disparity-warped right image; no reference
+// depth.
 void photometric_check(DirectionResult& l, const Image& left, const Image& right, const Params& p) {
     int w = left.width, h = left.height, r = p.check_radius;
     if (!r)
@@ -545,7 +667,7 @@ void photometric_check(DirectionResult& l, const Image& left, const Image& right
                 continue;
             int j = int(q);
             float a = right.pixels[size_t(y) * w + j], b = right.pixels[size_t(y) * w + j + 1];
-            warped[i] = uint8_t(std::lround(a + (q - j) * (b - a)));
+            warped[i] = uint8_t(a + (q - j) * (b - a) + .5f);
             ok[i] = 1;
         }
     struct S {
@@ -597,6 +719,98 @@ void photometric_check(DirectionResult& l, const Image& left, const Image& right
         row(y + r + 1, 1);
     }
 }
+void local_plane(DirectionResult& l, const Image& im, const Params& p) {
+    int w = im.width, h = im.height, r = p.plane_radius;
+    if (!r)
+        return;
+    auto out = l.d;
+    int step = r >= 4 ? 2 : 1;
+    for (int y = r; y < h - r; y++)
+        for (int x = r; x < w - r; x++) {
+            size_t i = size_t(y) * w + x;
+            float center = l.d[i];
+            if (!std::isfinite(center))
+                continue;
+            float n = 0, sx = 0, sy = 0, sz = 0, xx = 0, yy = 0, xy = 0, xz = 0, yz = 0, zz = 0;
+            int count = 0;
+            for (int dy = -r; dy <= r; dy += step)
+                for (int dx = -r; dx <= r; dx += step) {
+                    size_t j = size_t(y + dy) * w + x + dx;
+                    float v = l.d[j] - center;
+                    if (!std::isfinite(v) || std::abs(v) > p.plane_gate ||
+                        std::abs(int(im.pixels[j]) - int(im.pixels[i])) > p.plane_gray)
+                        continue;
+                    float a = 1.f + l.conf[j] / 128.f;
+                    n += a;
+                    sx += a * dx;
+                    sy += a * dy;
+                    sz += a * v;
+                    xx += a * dx * dx;
+                    yy += a * dy * dy;
+                    xy += a * dx * dy;
+                    xz += a * dx * v;
+                    yz += a * dy * v;
+                    zz += a * v * v;
+                    count++;
+                }
+            if (count < 12)
+                continue;
+            float inv = 1.f / n, mx = sx * inv, my = sy * inv, mz = sz * inv;
+            xx -= sx * mx;
+            yy -= sy * my;
+            xy -= sx * my;
+            xz -= sx * mz;
+            yz -= sy * mz;
+            float det = xx * yy - xy * xy;
+            if (det < 1)
+                continue;
+            float a = (yy * xz - xy * yz) / det, b = (xx * yz - xy * xz) / det, c = mz - a * mx - b * my;
+            float residual = std::max(0.f, (zz - sz * mz - a * xz - b * yz) * inv);
+            if (std::abs(a) > .15f || std::abs(b) > .15f || std::abs(c) > p.plane_gate || residual > .12f)
+                continue;
+            const float updated = center + p.plane_alpha * c;
+            if (updated >= p.min_disp && updated <= p.min_disp + p.num_disp - 1)
+                out[i] = updated;
+        }
+    l.d.swap(out);
+}
+// Recover only LR-validated candidates discarded by photometric_check, never
+// invent new depth.
+void recover_seeds(DirectionResult& l, const DirectionResult& before, const Image& im, const Params& p) {
+    int r = p.recover_radius, w = im.width, h = im.height;
+    if (!r)
+        return;
+    auto out = l.d;
+    auto conf = l.conf;
+    for (int y = r; y < h - r; y++)
+        for (int x = r; x < w - r; x++) {
+            size_t i = size_t(y) * w + x;
+            float center = before.d[i];
+            if (std::isfinite(l.d[i]) || !std::isfinite(center))
+                continue;
+            int n = 0, agree = 0, quadrants = 0;
+            float sum = 0;
+            for (int dy = -r; dy <= r; dy++)
+                for (int dx = -r; dx <= r; dx++) {
+                    size_t j = size_t(y + dy) * w + x + dx;
+                    float v = l.d[j];
+                    if (!std::isfinite(v) || std::abs(int(im.pixels[j]) - int(im.pixels[i])) > p.plane_gray)
+                        continue;
+                    n++;
+                    if (std::abs(v - center) > p.recover_gate)
+                        continue;
+                    agree++;
+                    sum += v;
+                    quadrants |= 1 << ((dy >= 0 ? 2 : 0) + (dx >= 0 ? 1 : 0));
+                }
+            if (agree >= std::max(8, r * r / 2) && agree * 5 >= n * 4 && __builtin_popcount(unsigned(quadrants)) >= 3) {
+                out[i] = .5f * (center + sum / agree);
+                conf[i] = before.conf[i] / 2;
+            }
+        }
+    l.d.swap(out);
+    l.conf.swap(conf);
+}
 template <class T> Result run(const Image& left, const Image& right, const Params& p) {
     Result out;
     int w = left.width, h = left.height;
@@ -633,14 +847,17 @@ template <class T> Result run(const Image& left, const Image& right, const Param
                 float xr = x - d;
                 bool ok = false;
                 if (xr >= 0 && xr <= w - 1) {
-                    int j = int(std::floor(xr)), k = std::min(w - 1, j + 1);
+                    int j = int(xr), k = std::min(w - 1, j + 1);
                     float u = r.d[size_t(y) * w + j], v = r.d[size_t(y) * w + k];
                     float rr = NANV;
                     if (std::isfinite(u) && std::isfinite(v) && std::abs(u - v) <= std::max(1.0f, p.lr_threshold))
                         rr = u + (xr - j) * (v - u);
                     else
-                        rr = r.d[size_t(y) * w + int(std::lround(xr))];
+                        rr = r.d[size_t(y) * w + int(xr + .5f)];
                     ok = std::isfinite(rr) && std::abs(rr - d) <= p.lr_threshold;
+                    // Fuse only mutually consistent subpixel estimates, not occlusions.
+                    if (ok && p.lr_fuse && std::abs(rr - d) <= .75f)
+                        l.d[i] = d + (rr - d) * (p.lr_fuse * .25f);
                 }
                 if (!ok) {
                     l.d[i] = NANV;
@@ -743,7 +960,13 @@ template <class T> Result run(const Image& left, const Image& right, const Param
                 l.d[i] = NANV;
                 l.conf[i] = 0;
             }
+    DirectionResult before;
+    if (p.recover_radius)
+        before = l;
     photometric_check(l, left, right, p);
+    if (p.recover_radius)
+        recover_seeds(l, before, left, p);
+    local_plane(l, left, p);
     speckles(l, w, h, p);
     out.timing.filter_ms += elapsed(t);
     out.disparity = std::move(l.d);
@@ -754,14 +977,17 @@ template <class T> Result run(const Image& left, const Image& right, const Param
 size_t estimate_workspace(int w, int h, const Params& p) {
     validate(w, h, p);
     uint64_t n = uint64_t(w) * h, D = p.num_disp;
-    // conservative sum of inputs, descriptors, both results, row states, optional forward aggregate, speckle BFS and output depth.
-    uint64_t m = (p.check_radius ? 2 * n + 24ULL * w : 0) +
+    // conservative sum of inputs, descriptors, both results, row states, optional
+    // forward aggregate, speckle BFS and output depth.
+    uint64_t m = (p.plane_radius ? 4 * n : 0) + (p.recover_radius ? 10 * n : 0) +
+                 (p.check_radius ? 2 * n + 24ULL * w : 0) +
                  (p.norm_radius && p.ad_weight ? 4ULL * (w + 1) * (h + 1) : 0) +
                  n * (4ULL * (p.median_filter != 0 || p.smooth_radius != 0) + 8ULL * (p.bt_weight != 0) +
                       8ULL * (p.ad_weight != 0) + 4 +
                       2 * ((p.census_weight || p.min_texture) ? (p.census == 5 ? 4 : 8) : 0) + 10 + 5 + 4) +
                  12ULL * w * (D + 2) + 12ULL * w + 8ULL * (D + 2) + (p.box > 1 ? 2ULL * (p.box + 3) * w * D : 0) +
-                 (p.paths == 8 ? 2 * n * D : 0) + 4096;
+                 (p.paths == 8 ? 2 * n * D : 0) +
+                 ((p.paths == 5 || p.right_paths == 5 || p.right_paths == 2) ? 4ULL * w * D + 8ULL * w : 0) + 4096;
     if (m > std::numeric_limits<size_t>::max())
         throw std::runtime_error("workspace size overflow");
     return size_t(m);
@@ -772,7 +998,8 @@ Result match(const Image& l, const Image& r, const Params& p) {
     if (l.width != r.width || l.height != r.height || l.pixels.size() != n || r.pixels.size() != n)
         throw std::invalid_argument("image size mismatch");
     if (uint64_t(m) > uint64_t(p.memory_limit_mib) * 1048576)
-        throw std::runtime_error("estimated workspace exceeds memory limit; reduce D/resolution or use 4 paths");
+        throw std::runtime_error("estimated workspace exceeds memory limit; reduce "
+                                 "D/resolution or use 4 paths");
     return p.census == 5 ? run<uint32_t>(l, r, p) : run<uint64_t>(l, r, p);
 }
 std::vector<float> depth_mm(const Result& r, const Calibration& c) {

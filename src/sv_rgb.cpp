@@ -6,11 +6,11 @@
 #include <stdexcept>
 #include <utility>
 // Conan::ImportEnd
-#include "detail/v03/output.hpp"
+#include "detail/stereo/output.hpp"
 
 namespace sv {
 namespace {
-stereo::RGBCalibration native_calibration(const RgbCalibration& c) {
+stereo::RGBCalibration to_rgb_calibration(const RgbCalibration& c) {
     stereo::RGBCalibration n;
     n.width = c.width;
     n.height = c.height;
@@ -86,7 +86,7 @@ bool rgb_pointcloud_save(const std::string& path, const DepthImage& depth, const
         return fail(error, "RGB output requires valid depth and .ply");
     try {
         stereo::RGBImage image{rgb.width, rgb.height, rgb.data};
-        // sv::Image is BGR; native output expects RGB.
+        // sv::Image is BGR; stereo output expects RGB.
         for (std::size_t i = 0; i < image.pixels.size(); i += 3)
             std::swap(image.pixels[i], image.pixels[i + 2]);
         stereo::Calibration nc;
@@ -96,7 +96,7 @@ bool rgb_pointcloud_save(const std::string& path, const DepthImage& depth, const
         nc.fy = g.fy;
         nc.cx_left = g.cx;
         nc.cy = g.cy;
-        auto rc = native_calibration(c);
+        auto rc = to_rgb_calibration(c);
         stereo::write_cloud(path, nc, mm(depth), &image, &rc, occlusion_m * 1000.0);
         if (error)
             error->clear();

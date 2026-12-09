@@ -214,10 +214,10 @@ bool Pipeline::run() {
     }
     impl.confidence = Image();
     bool matched = false;
-    if (config.matcher_backend == "native_v03") {
+    if (config.matcher_backend == "stereo") {
         matched =
-            native_compute(impl.rectified.left, impl.rectified.right, impl.rectified.valid_mask, params.min_disparity,
-                           params.num_disparities, config.native, impl.disparity, impl.confidence, &error);
+            stereo_compute(impl.rectified.left, impl.rectified.right, impl.rectified.valid_mask, params.min_disparity,
+                           params.num_disparities, config.stereo, impl.disparity, impl.confidence, &error);
     } else if (config.matcher_backend == "sgbm") {
         matched = sgbm_compute(impl.rectified.left, impl.rectified.right, impl.rectified.valid_mask, params,
                                impl.disparity, &error);

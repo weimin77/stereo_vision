@@ -1,8 +1,8 @@
 #pragma once
-#include <cstdint>
 #include <cstddef>
-#include <vector>
+#include <cstdint>
 #include <string>
+#include <vector>
 namespace stereo {
 struct Image {
     int width = 0, height = 0;
@@ -10,6 +10,16 @@ struct Image {
 };
 struct Params {
     int min_disp = 0, num_disp = 32, census = 5, paths = 4;
+    int right_paths = 0; // 0: same as left; 1/2: horizontal only; 4/5: full paths
+    int lr_fuse = 0;     // 0..4: right-view fusion weight divided by four
+    // Optional edge-aware plane refinement and validated-candidate recovery.
+    int gradient_clip = 31;
+    int plane_radius = 0;
+    int plane_gray = 20;
+    float plane_gate = 1.0f;
+    float plane_alpha = 1.0f;
+    int recover_radius = 0;
+    float recover_gate = 0.35f;
     int check_radius = 0;
     float check_corr = 0.3f, check_var = 0.5f;
     int smooth_radius = 0, smooth_guide = 12, min_confidence = 0, photo_radius = 2;
@@ -39,8 +49,9 @@ struct Calibration {
     double fx = 0, fy = 0, cx_left = 0, cx_right = 0, cy = 0, baseline_mm = 0, z_min_mm = 0, z_max_mm = 0;
     int width = 0, height = 0;
 };
-// Inputs MUST be synchronized, rectified grayscale, identical size. d=x_left-x_right.
-// Invalid disparities and depths are NaN; zero is not a generic invalid disparity.
+// Inputs MUST be synchronized, rectified grayscale, identical size.
+// d=x_left-x_right. Invalid disparities and depths are NaN; zero is not a
+// generic invalid disparity.
 Result match(const Image& left, const Image& right, const Params& p);
 std::vector<float> depth_mm(const Result& r, const Calibration& c);
 size_t estimate_workspace(int w, int h, const Params& p);

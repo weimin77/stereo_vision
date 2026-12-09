@@ -6,7 +6,7 @@
 
 #include "sv_rectify.hpp"
 #include "sv_sgbm.hpp"
-#include "sv_native.hpp"
+#include "sv_stereo.hpp"
 #include "sv_types.hpp"
 // Conan::ImportEnd
 
@@ -34,8 +34,8 @@ inline constexpr int kDisparityStep = 16;
 struct Config {
     std::string profile;
     SgbmParams matcher;
-    std::string matcher_backend = "sgbm"; ///< sgbm or native_v03.
-    NativeParams native;
+    std::string matcher_backend = "sgbm"; ///< sgbm or stereo.
+    StereoParams stereo;
     RectifyOptions rectify;
 
     std::string stereo_yml;
