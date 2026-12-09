@@ -38,6 +38,10 @@ __pycache__/
 /test_package/build/
 CMakeUserPresets.json
 
+# test_package/main.cpp writes its artefacts next to the process cwd, so this
+# matches anywhere rather than anchoring to one directory
+example_output/
+
 # local package builds (conan build)
 /build/
 /tools/stereo_cli/build/
