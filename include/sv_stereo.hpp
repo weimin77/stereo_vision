@@ -38,6 +38,8 @@ struct StereoParams {
     int check_radius = 8;
     double check_corr = 0.4, check_var = 0.25;
     int memory_limit_mib = 64;
+    bool directional_bt = false;       ///< Sum BT costs of horizontal and both diagonal differences.
+    bool equiangular_subpixel = false; ///< Fit a V-shaped minimum to the three adjacent costs.
 };
 
 /**

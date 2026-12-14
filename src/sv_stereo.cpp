@@ -38,6 +38,8 @@ bool stereo_compute(const Image& left, const Image& right, const std::vector<std
         p.recover_gate = params.recover_gate;
         p.box = params.box;
         p.bt_weight = params.bt_weight;
+        p.directional_bt = params.directional_bt;
+        p.equiangular_subpixel = params.equiangular_subpixel;
         p.ad_weight = params.ad_weight;
         p.census_weight = params.census_weight;
         p.p1 = params.p1;

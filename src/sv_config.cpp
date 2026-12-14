@@ -7,6 +7,7 @@
 #include <limits>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <opencv2/core.hpp>
@@ -52,6 +53,17 @@ const std::set<std::string>& known_keys() {
                                                "camera_file",       "depth",
                                                "pointcloud",        "output"};
     return keys;
+}
+
+/// Sections are maps. A scalar or a sequence in their place is reported instead of being handed
+/// to OpenCV, whose node lookup asserts on a non-map parent.
+cv::FileNode map_section(const cv::FileNode& parent, const std::string& key, std::vector<std::string>& warnings) {
+    const cv::FileNode node = parent[key];
+    if (node.empty() || node.isMap()) {
+        return node;
+    }
+    warnings.emplace_back("'" + key + "' must be an object, ignoring it");
+    return cv::FileNode();
 }
 
 bool read_int(const cv::FileNode& parent, const char* key, int& out) {
@@ -153,6 +165,8 @@ void apply_matcher(const cv::FileNode& node, Config& config) {
         read_double(stereo, "recover_gate", config.stereo.recover_gate);
         read_int(stereo, "box", config.stereo.box);
         read_int(stereo, "bt_weight", config.stereo.bt_weight);
+        read_bool(stereo, "directional_bt", config.stereo.directional_bt);
+        read_bool(stereo, "equiangular_subpixel", config.stereo.equiangular_subpixel);
         read_int(stereo, "ad_weight", config.stereo.ad_weight);
         read_int(stereo, "census_weight", config.stereo.census_weight);
         read_int(stereo, "p1", config.stereo.p1);

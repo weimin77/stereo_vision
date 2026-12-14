@@ -33,6 +33,7 @@ struct Params {
     float speckle_diff = 1.0f;
     bool subpixel = true, neon = true, photo_refine = false;
     unsigned memory_limit_mib = 64; // workspace allocation guard, not RSS
+    bool directional_bt = false, equiangular_subpixel = false;
 };
 struct Timing {
     double census_ms = 0, left_ms = 0, right_ms = 0, filter_ms = 0;

@@ -41,6 +41,14 @@ void validate(int w, int h, const Params& p) {
         p.speckle_size < 0 || !std::isfinite(p.lr_threshold) || !std::isfinite(p.speckle_diff) || p.speckle_diff < 0 ||
         p.memory_limit_mib == 0)
         throw std::invalid_argument("invalid dimensions or SGM parameters");
+    // Box sums are divided by the side length. Keep every valid cost below BAD
+    // and the eight-path sum within U16, even when combining descriptors.
+    if (p.directional_bt) {
+        const int max_cost =
+            3 * p.gradient_clip * p.bt_weight + 15 * p.ad_weight + (p.census * p.census - 1) * p.census_weight;
+        if (!p.bt_weight || max_cost * p.box >= BAD)
+            throw std::invalid_argument("directional BT requires a positive BT weight and a bounded box cost");
+    }
 }
 template <class T> std::vector<T> census(const Image& im, int k, std::vector<uint8_t>& texture) {
     int w = im.width, h = im.height, r = k / 2;
@@ -70,12 +78,12 @@ template <class T> inline int hamming(T x) {
     else
         return __builtin_popcountll(x);
 }
-// Integer Birchfield-Tomasi distance on clipped Sobel and raw intensity.
+// Integer Birchfield-Tomasi distance on clipped gradients and raw intensity.
 struct BTFeature {
     uint8_t v, lo, hi;
 };
 struct Features {
-    std::vector<BTFeature> grad, raw;
+    std::vector<BTFeature> grad, diag_down, diag_up, raw;
 };
 Features features(const Image& im, const Params& p) {
     Features f;
@@ -92,25 +100,38 @@ Features features(const Image& im, const Params& p) {
             }
         }
     }
-    auto make = [&](bool gradient) {
+    enum class Channel : std::uint8_t { Raw, Sobel, Horizontal, Down, Up };
+    auto make = [&](Channel channel) {
         std::vector<uint8_t> v(n);
         std::vector<BTFeature> out(n);
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++) {
                 int l = std::max(0, x - 1), r = std::min(w - 1, x + 1), u = std::max(0, y - 1),
                     b = std::min(h - 1, y + 1), i = y * w + x;
-                int g = int(im.pixels[u * w + r]) - im.pixels[u * w + l] +
-                        2 * (int(im.pixels[y * w + r]) - im.pixels[y * w + l]) + int(im.pixels[b * w + r]) -
-                        im.pixels[b * w + l];
-                v[i] = gradient ? uint8_t(std::max(-p.gradient_clip, std::min(p.gradient_clip, g)) + p.gradient_clip)
-                                : im.pixels[i];
-                if (!gradient && p.norm_radius) {
+                if (channel != Channel::Raw) {
+                    // Retain the three slopes separately so opposing diagonal
+                    // edges cannot cancel. Doubling preserves half-pixel steps
+                    // when forming the integer BT intervals below.
+                    const int dx = int(im.pixels[y * w + r]) - im.pixels[y * w + l];
+                    const int down = int(im.pixels[u * w + l]) - im.pixels[b * w + r];
+                    const int up = int(im.pixels[b * w + l]) - im.pixels[u * w + r];
+                    int g = 2 * dx;
+                    if (channel == Channel::Sobel)
+                        g -= down + up;
+                    else if (channel == Channel::Down)
+                        g = 2 * down;
+                    else if (channel == Channel::Up)
+                        g = 2 * up;
+                    v[i] = uint8_t(std::clamp(g, -p.gradient_clip, p.gradient_clip) + p.gradient_clip);
+                } else if (p.norm_radius) {
                     int x0 = std::max(0, x - p.norm_radius), x1 = std::min(w, x + p.norm_radius + 1),
                         y0 = std::max(0, y - p.norm_radius), y1 = std::min(h, y + p.norm_radius + 1);
                     int sum = integral[size_t(y1) * (w + 1) + x1] - integral[size_t(y0) * (w + 1) + x1] -
                               integral[size_t(y1) * (w + 1) + x0] + integral[size_t(y0) * (w + 1) + x0];
                     int count = (x1 - x0) * (y1 - y0), mean = (sum + count / 2) / count;
                     v[i] = uint8_t(std::max(0, std::min(255, 128 + p.norm_gain * (int(im.pixels[i]) - mean))));
+                } else {
+                    v[i] = im.pixels[i];
                 }
             }
         for (int y = 0; y < h; y++)
@@ -121,16 +142,29 @@ Features features(const Image& im, const Params& p) {
             }
         return out;
     };
-    if (p.bt_weight)
-        f.grad = make(true);
+    if (p.bt_weight) {
+        f.grad = make(p.directional_bt ? Channel::Horizontal : Channel::Sobel);
+        if (p.directional_bt) {
+            f.diag_down = make(Channel::Down);
+            f.diag_up = make(Channel::Up);
+        }
+    }
     if (p.ad_weight)
-        f.raw = make(false);
+        f.raw = make(Channel::Raw);
     return f;
 }
 inline int bt(const BTFeature& a, const BTFeature& b) {
     int x = std::max({0, int(a.v) - b.hi, int(b.lo) - a.v});
     int y = std::max({0, int(b.v) - a.hi, int(a.lo) - b.v});
     return std::min(x, y);
+}
+inline int gradient_cost(const Features& a, size_t i, const Features& b, size_t j, const Params& p) {
+    int cost = std::min(p.gradient_clip, bt(a.grad[i], b.grad[j]));
+    if (p.directional_bt) {
+        cost += std::min(p.gradient_clip, bt(a.diag_down[i], b.diag_down[j]));
+        cost += std::min(p.gradient_clip, bt(a.diag_up[i], b.diag_up[j]));
+    }
+    return cost;
 }
 #if ST_NEON
 inline uint8x8_t bt8(const BTFeature& a, const BTFeature* b, int sign) {
@@ -143,6 +177,16 @@ inline uint8x8_t bt8(const BTFeature& a, const BTFeature* b, int sign) {
     auto x = vmax_u8(vqsub_u8(av, v.val[2]), vqsub_u8(v.val[1], av));
     auto y = vmax_u8(vqsub_u8(v.val[0], ah), vqsub_u8(al, v.val[0]));
     return vmin_u8(x, y);
+}
+inline uint8x8_t gradient_cost8(const Features& a, size_t i, const Features& b, size_t j, int sign, const Params& p) {
+    const auto cap = vdup_n_u8(p.gradient_clip);
+    auto cost = vmin_u8(bt8(a.grad[i], b.grad.data() + j, sign), cap);
+    if (p.directional_bt) {
+        // Three capped distances total at most 3 * 63, so byte addition is exact.
+        cost = vadd_u8(cost, vmin_u8(bt8(a.diag_down[i], b.diag_down.data() + j, sign), cap));
+        cost = vadd_u8(cost, vmin_u8(bt8(a.diag_up[i], b.diag_up.data() + j, sign), cap));
+    }
+    return cost;
 }
 #endif
 inline unsigned divide_box(unsigned v, int b) {
@@ -266,6 +310,12 @@ U16 path_step(const U16* prev, U16 prev_min, const U16* c, U16* out, int D, int 
     }
     return m;
 }
+// The centre is a local minimum. Equal-slope lines model a V-shaped
+// absolute-difference cost, while the original quadratic uses both rises.
+float subpixel_offset(float a, float b, float c, const Params& p) {
+    const float den = p.equiangular_subpixel ? std::max(a, c) - b : a + c - 2 * b;
+    return den > 0 ? std::clamp(0.5f * (a - c) / den, -0.5f, 0.5f) : 0.f;
+}
 void select(const U16* s, int lo, int hi, const Params& p, float& d, uint8_t& confidence) {
     if (hi - lo < 2)
         return;
@@ -297,11 +347,8 @@ void select(const U16* s, int lo, int hi, const Params& p, float& d, uint8_t& co
     if (gap < 2 || gap * 100 <= int(s[best]) * p.uniqueness_pct)
         return;
     float delta = 0;
-    if (p.subpixel && best > lo && best < hi) {
-        float a = s[best - 1], b = s[best], c = s[best + 1], den = a + c - 2 * b;
-        if (den > 0)
-            delta = std::max(-0.5f, std::min(0.5f, 0.5f * (a - c) / den));
-    }
+    if (p.subpixel && best > lo && best < hi)
+        delta = subpixel_offset(s[best - 1], s[best], s[best + 1], p);
     d = p.min_disp + best + delta;
     confidence = uint8_t(std::min(255, gap * 255 / std::max(1, second)));
 }
@@ -389,17 +436,15 @@ DirectionResult solve(const Image& ref, const Image& target, const std::vector<T
             int j = lo;
 #if ST_NEON
             if (p.neon) {
-                auto cap = vdup_n_u8(p.gradient_clip);
                 for (; j + 7 <= hi; j += 8) {
                     int q = x + sign * (p.min_disp + j) - (sign < 0 ? 7 : 0);
-                    auto v = vmin_u8(bt8(fa.grad[pos], fb.grad.data() + size_t(y) * w + q, sign), cap);
+                    auto v = gradient_cost8(fa, pos, fb, size_t(y) * w + q, sign, p);
                     vst1q_u16(dst + j, vmovl_u8(v));
                 }
             }
 #endif
             for (; j <= hi; j++)
-                dst[j] = U16(
-                    std::min(p.gradient_clip, bt(fa.grad[pos], fb.grad[size_t(y) * w + x + sign * (p.min_disp + j)])));
+                dst[j] = U16(gradient_cost(fa, pos, fb, size_t(y) * w + x + sign * (p.min_disp + j), p));
             return;
         }
         costs(a, b, w, h, x, y, sign, p, dst, lo, hi);
@@ -412,7 +457,7 @@ DirectionResult solve(const Image& ref, const Image& target, const std::vector<T
                     size_t qi = size_t(y) * w + q;
                     auto v = vmulq_n_u16(vld1q_u16(dst + j), p.census_weight);
                     if (p.bt_weight) {
-                        auto b8 = vmin_u8(bt8(fa.grad[pos], fb.grad.data() + qi, sign), vdup_n_u8(p.gradient_clip));
+                        auto b8 = gradient_cost8(fa, pos, fb, qi, sign, p);
                         v = vaddq_u16(v, vmulq_n_u16(vmovl_u8(b8), p.bt_weight));
                     }
                     if (p.ad_weight) {
@@ -426,7 +471,7 @@ DirectionResult solve(const Image& ref, const Image& target, const std::vector<T
                 size_t q = size_t(y) * w + x + sign * (p.min_disp + j);
                 int v = p.census_weight * dst[j];
                 if (p.bt_weight)
-                    v += p.bt_weight * std::min(p.gradient_clip, bt(fa.grad[pos], fb.grad[q]));
+                    v += p.bt_weight * gradient_cost(fa, pos, fb, q, p);
                 if (p.ad_weight)
                     v += p.ad_weight * (std::min(63, bt(fa.raw[pos], fb.raw[q])) / 4);
                 dst[j] = U16(v);
@@ -505,7 +550,7 @@ DirectionResult solve(const Image& ref, const Image& target, const std::vector<T
                 if (j > lo && j < hi) {
                     float aa = c[j - 1], bb = c[j], cc = c[j + 1], den = aa + cc - 2 * bb;
                     if (den > 0 && bb <= aa && bb <= cc) {
-                        float local = std::max(-.5f, std::min(.5f, .5f * (aa - cc) / den));
+                        float local = subpixel_offset(aa, bb, cc, p);
                         float d = p.min_disp + j + local;
                         result.d[pos] = p.local_subpixel == 2 ? d : .5f * (d + result.d[pos]);
                     }
@@ -979,8 +1024,8 @@ size_t estimate_workspace(int w, int h, const Params& p) {
     uint64_t n = uint64_t(w) * h, D = p.num_disp;
     // conservative sum of inputs, descriptors, both results, row states, optional
     // forward aggregate, speckle BFS and output depth.
-    uint64_t m = (p.plane_radius ? 4 * n : 0) + (p.recover_radius ? 10 * n : 0) +
-                 (p.check_radius ? 2 * n + 24ULL * w : 0) +
+    uint64_t m = (p.directional_bt ? 4 * sizeof(BTFeature) * n : 0) + (p.plane_radius ? 4 * n : 0) +
+                 (p.recover_radius ? 10 * n : 0) + (p.check_radius ? 2 * n + 24ULL * w : 0) +
                  (p.norm_radius && p.ad_weight ? 4ULL * (w + 1) * (h + 1) : 0) +
                  n * (4ULL * (p.median_filter != 0 || p.smooth_radius != 0) + 8ULL * (p.bt_weight != 0) +
                       8ULL * (p.ad_weight != 0) + 4 +
