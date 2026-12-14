@@ -9,11 +9,58 @@ namespace {
 void require(bool ok, const std::string& message) {
     if (!ok) throw std::runtime_error(message);
 }
+
+// Sample the same continuous texture at two offsets, independently of the D405 frame.
+void test_directional_bt() {
+    constexpr int w = 192, h = 96;
+    auto texture = [](double shift, int offset) {
+        sv::Image image{w, h, 1, std::vector<std::uint8_t>(w * h)};
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                const double u = x + shift;
+                const double v = 90 + offset + 7 * std::sin(.41 * u + .19 * y) +
+                                 5 * std::cos(.63 * u - .51 * y) + 6 * std::sin(.23 * u + .014 * u * y);
+                image.data[y * w + x] = static_cast<std::uint8_t>(std::lround(v));
+            }
+        return image;
+    };
+    const auto left = texture(0, 0);
+    sv::StereoParams p;
+    p.directional_bt = true;
+    p.equiangular_subpixel = true;
+    p.box = 5;
+    p.paths = 5;
+    p.gradient_clip = 8;
+    p.local_subpixel = 1;
+    p.lr_fuse = 2;
+    sv::DisparityImage disparity;
+    sv::Image confidence;
+    std::string error;
+    for (double shift : {7.25, 14.625}) {
+        const auto right = texture(shift, 4);
+        require(sv::stereo_compute(left, right, {}, 0, 32, p, disparity, confidence, &error), error);
+        int count = 0;
+        double sum = 0;
+        for (float value : disparity.data) {
+            if (std::isfinite(value)) {
+                sum += std::abs(value - shift);
+                ++count;
+            }
+        }
+        require(count > w * h * 0.7 && sum / count < 0.2, "fractional disparity or coverage regression");
+    }
+    p.box = 15;
+    p.bt_weight = 4;
+    p.gradient_clip = 63;
+    require(!sv::stereo_compute(left, left, {}, 0, 32, p, disparity, confidence, &error),
+            "unsafe directional BT cost range accepted");
+}
 }
 
 int main(int argc, char** argv) {
     try {
         require(argc == 2, "test output directory required");
+        test_directional_bt();
         sv::Config config = sv::config_default();
         config.matcher_backend = "stereo";
         config.matcher.num_disparities = 64;

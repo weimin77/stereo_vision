@@ -22,6 +22,8 @@ if(BUILD_TESTING)
     target_link_libraries(stereo_cli_synthetic_test PRIVATE stereo_vision::stereo_vision)
     add_executable(stereo_cli_rectify_test rectify_test.cpp)
     target_link_libraries(stereo_cli_rectify_test PRIVATE stereo_vision::stereo_vision)
+    add_executable(stereo_cli_d405_test d405_test.cpp)
+    target_link_libraries(stereo_cli_d405_test PRIVATE stereo_vision::stereo_vision)
 endif()
 
 if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
@@ -44,6 +46,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_include_directories(stereo_cli_stereo_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../test_package/test/unit")
     target_link_libraries(stereo_cli_stereo_test PRIVATE stereo_vision::stereo_vision)
     add_test(NAME stereo_cli_stereo COMMAND stereo_cli_stereo_test "${CMAKE_CURRENT_BINARY_DIR}/stereo_test_output")
+
+    set(d405_dir "${CMAKE_CURRENT_SOURCE_DIR}/../../test_package/resources/D405")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${d405_dir}/stereo_config.json")
+    file(READ "${d405_dir}/stereo_config.json" d405_config)
+    string(JSON full_config SET "${d405_config}" profile "\"full\"")
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/d405_full.json" "${full_config}")
+    add_test(NAME stereo_cli_d405 COMMAND stereo_cli_d405_test "${d405_dir}" "${CMAKE_CURRENT_BINARY_DIR}/d405_full.json")
 
     add_test(
         NAME stereo_cli_rectify

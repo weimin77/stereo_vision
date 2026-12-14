@@ -1,7 +1,20 @@
 {
-  "profile": "full",
+  "profile": "accuracy",
   "matcher_backend": "stereo",
   "profiles": {
+    "accuracy": {
+      "stereo": {
+        "directional_bt": true,
+        "equiangular_subpixel": true,
+        "gradient_clip": 8,
+        "gradient_scale": 6,
+        "p1": 32,
+        "p2": 512,
+        "lr_fuse": 2,
+        "smooth_gate": 1.6,
+        "smooth_guide": 48
+      }
+    },
     "full": {
       "stereo": {
         "paths": 5,
