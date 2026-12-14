@@ -2,6 +2,31 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "Codex 规划 · 设置模型和推理强度",
+      "detail": "依次选择模型和推理强度，完成后自动保存，下一轮 Copilot 对话生效",
+      "type": "process",
+      "command": "python3",
+      "windows": { "command": "python" },
+      "args": [
+        "tools/ai/codex_planner.py",
+        "--model", "${input:plannerModel}",
+        "--effort", "${input:plannerEffort}"
+      ],
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Codex 规划 · 查看状态或开关",
+      "type": "process",
+      "command": "python3",
+      "windows": { "command": "python" },
+      "args": ["tools/ai/codex_planner.py", "${input:plannerAction}"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    },
+    {
       "label": "format-check",
       "type": "shell",
       "command": "python3",
@@ -65,6 +90,53 @@
       "command": "conan create . -s build_type=$(python3 .github/misc/meta.py build_type) --build=missing",
       "windows": { "command": "conan create . -s build_type=$(python .github/misc/meta.py build_type) --build=missing" },
       "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "plannerModel",
+      "type": "pickString",
+      "description": "1/2  选择 Codex 规划模型",
+      "options": [
+        { "label": "保留当前模型", "value": "keep" },
+        { "label": "跟随 Codex 默认值", "value": "default" },
+        "gpt-6.3-astra",
+        "gpt-6.2-sol",
+        "gpt-6.2-astra",
+        "gpt-6.1-terra",
+        "gpt-6.1-sol",
+        "gpt-6-astra",
+        "gpt-6-sol",
+        "gpt-6-luna",
+        "gpt-5.6-luna"
+      ]
+    },
+    {
+      "id": "plannerEffort",
+      "type": "pickString",
+      "description": "2/2  选择推理强度后保存，按 Esc 取消",
+      "options": [
+        { "label": "保留当前强度", "value": "keep" },
+        { "label": "跟随模型默认值", "value": "default" },
+        { "label": "低", "value": "low" },
+        { "label": "中", "value": "medium" },
+        { "label": "高", "value": "high" },
+        { "label": "很高", "value": "xhigh" },
+        { "label": "最大", "value": "max" },
+        { "label": "超高（Luna 不支持）", "value": "ultra" },
+        { "label": "持续推理（仅 gpt-6.3-astra）", "value": "persistent" }
+      ]
+    },
+    {
+      "id": "plannerAction",
+      "type": "pickString",
+      "description": "管理当前工作副本的 Codex 规划助手",
+      "options": [
+        { "label": "查看当前设置和最近一次调用", "value": "--status" },
+        { "label": "查看本机模型和推理档位", "value": "--list-models" },
+        { "label": "启用规划助手", "value": "--enable" },
+        { "label": "关闭规划助手", "value": "--disable" }
+      ]
     }
   ]
 }

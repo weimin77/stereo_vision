@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "properties": {
+    "steps": {
+      "type": "array",
+      "description": "给 Copilot 的简短操作步骤，每项以动作开头。不要代替 Copilot 给用户作答。",
+      "items": { "type": "string" }
+    }
+  },
+  "required": ["steps"],
+  "additionalProperties": false
+}
