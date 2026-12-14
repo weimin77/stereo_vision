@@ -19,7 +19,7 @@ conan build tools/stereo_cli -pr:b=default -pr:h=profiles/rv1106.jinja \
   -c:h user.het:run_tests=False --build=never
 ```
 
-目标程序为 `tools/stereo_cli/build/armv7hf/Release/stereo_cli`。同一构建还生成 `stereo_cli_synthetic_test` 和 `stereo_cli_rectify_test`，用于板端验证，不随 `cmake --install` 安装。
+目标程序为 `tools/stereo_cli/build/armv7hf/Release/stereo_cli`。启用 `BUILD_TESTING` 时还生成 `stereo_cli_synthetic_test`、`stereo_cli_rectify_test` 和 `stereo_cli_d405_test`，用于板端验证，不随 `cmake --install` 安装。
 
 [profile](../../profiles/rv1106.jinja) 使用 ARMv7、Cortex-A7、NEON、硬浮点和 GCC 8；保留 OpenCV `core`、`imgproc`、`imgcodecs`、`calib3d` 及必要依赖，并保留 JPEG、PNG 和 TIFF 支持。编译器和 sysroot 路径参与 Conan 包身份，避免复用其他工具链的包。如果在同一路径替换工具链内容，应使用新的隔离 Conan 缓存或路径重新构建，不应假设旧缓存仍兼容。
 
@@ -31,15 +31,15 @@ conan build tools/stereo_cli -pr:b=default -pr:h=profiles/rv1106.jinja \
 
 ```bash
 BOARD='root@<board-address>'
-ssh "$BOARD" 'umask 077; mkdir /root/stereo-vision-run'
+ssh "$BOARD" 'umask 077; mkdir /workspace/stereo-vision-run'
 tar -cf - \
   -C "$PWD/tools/stereo_cli/build/armv7hf/Release" stereo_cli \
   -C "$PWD/test_package" resources \
-  | ssh "$BOARD" 'tar -xf - -C /root/stereo-vision-run'
+  | ssh "$BOARD" 'tar -xf - -C /workspace/stereo-vision-run'
 
-ssh "$BOARD" '/root/stereo-vision-run/stereo_cli --demo \
-  --resources /root/stereo-vision-run/resources \
-  --out-dir /root/stereo-vision-run/output'
+ssh "$BOARD" '/workspace/stereo-vision-run/stereo_cli --demo \
+  --resources /workspace/stereo-vision-run/resources \
+  --out-dir /workspace/stereo-vision-run/output'
 ```
 
 板端 BusyBox `tar` 在本次固件中不支持 `-z`；示例使用普通 tar 流。确认空间充足再部署，尤其不要把大数据默认放在占用内存的 `/tmp`。
@@ -51,6 +51,17 @@ stereo_cli <left.png> <right.png> <config.json> --out-dir <output-directory>
 ```
 
 配置中的标定相对路径优先相对于配置文件目录解析；图像路径由命令行显式指定。`--no-cloud` 可跳过点云。示例默认产生视差、深度的 16 位测量 PNG 和伪彩色 PNG，以及 PCD/PLY 点云。已有输出文件可能被同名结果替换，运行前应选择新的输出目录或前缀。
+
+### D405 离线评测
+
+进入含有 `stereo_cli`、`stereo_cli_d405_test` 和 D405 样例文件的目录。将 `stereo_config.json` 复制为 `full.json`，仅将副本顶层的 `profile` 改为 `full`。原文件使用 `accuracy`。
+
+```sh
+./stereo_cli ir_left_20261208-161449.png ir_right_20261208-161449.png stereo_config.json --out-dir accuracy
+./stereo_cli_d405_test . full.json
+```
+
+评测程序先分别运行两套配置，随后读取同帧的 16 位参考深度。主机端可直接执行 `ctest -R stereo_cli_d405 -V`。详见[评测口径和板端数据](../../test_package/resources/D405/PERFORMANCE.md)。
 
 ### 局部匹配过滤
 

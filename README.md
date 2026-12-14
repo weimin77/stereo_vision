@@ -485,8 +485,12 @@ The shared disparity window is `min_disparity` / `num_disparities`.
 D405 Y8 is already rectified: use `rectify.enabled=false`.
 
 Example configuration and D405 calibration files: `test_package/resources/D405/stereo_config.json`,
-`stereo.yml` and `rgb_calib.txt`. Profiles: full (default), near, fast, ultra.
-Full is the recommended general-purpose profile. Near, fast and ultra restrict disparity to 10..25 px;
+`stereo.yml` and `rgb_calib.txt`. The D405 fixture selects `accuracy` by default.
+It uses three separately clipped directional BT costs (`directional_bt`) and
+equal-slope interpolation (`equiangular_subpixel`) for both the SGM and local cost curves.
+Both switches default to false in the library. The original `full` profile retains
+Sobel BT and quadratic interpolation. Both profiles search 0..31 px.
+Near, fast and ultra restrict disparity to 10..25 px;
 fast and ultra use two horizontal right-view paths, and ultra reduces post-processing.
 These restricted profiles may produce false near matches for out-of-range objects. See
 [test performance](test_package/resources/D405/PERFORMANCE.md).
