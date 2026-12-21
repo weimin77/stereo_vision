@@ -49,3 +49,9 @@ example_output/
 # megalinter reports
 /megalinter-reports/
 mega-linter.log
+
+# local AI tooling (Codex planning hook/helper, kept in the working copy only)
+/.github/hooks/codex.json
+/tools/ai/
+
+/tools/
