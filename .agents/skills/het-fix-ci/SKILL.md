@@ -1,6 +1,6 @@
 ---
 name: het-fix-ci
-description: 'CI/CD troubleshooting for the fcpp template. Use when: CI is red / workflow failed / build or test fails / unknown where the problem is. CI 排障：定位并修复模板流水线常见失败。'
+description: 'CI/CD troubleshooting for this template. Use when: CI is red / workflow failed / build or test fails / unknown where the problem is. CI 排障：定位并修复模板流水线常见失败。'
 license: Apache-2.0
 argument-hint: "Failure link or symptom / 失败链接或症状"
 user-invocable: true
@@ -32,6 +32,15 @@ user-invocable: true
 | coverage gate red in `Tests` | the report was produced but the summary is absent or 0% | the gate reads `coverage_summary.json`; 0% means no test reached the library |
 | `[coverage] FAIL all … floor …` | the rate dropped below `metadata.coverage.floors.<RUNNER_OS>` | add tests for the new code; raise a floor only when the rate rose, and lower it only with the reason in the commit message |
 
+### Commit / Scaffold gates（提交与脚手架门禁）
+| Symptom（症状） | Cause（原因） | Fix（修复） |
+|------|------|------|
+| `canonical-scope` red | scope is a plain word such as `fix(board):` | rewrite as `fix(:bug:): ...` or run `/het-commit`; only `chore(release)` / `chore(deps)` / `build(deps)` are exempt |
+| PR title red | the PR title becomes the squash subject | rename the PR with the canonical form |
+| local hook did not run | commit-msg hook never installed | `npm run hooks:install` |
+| `Scaffold Check` red: `scaffold drift` | a template-owned file was edited locally | revert it, or upstream the change and bump `metadata.scaffold`; declared forks belong in `.github/project/scaffold.json` `tolerated` |
+| `Scaffold Check` skipped | `metadata.name == "fcpp"` (the upstream template itself) | expected |
+
 ### Release（发布）
 | Symptom | Cause | Fix |
 |------|------|------|
@@ -57,7 +66,10 @@ user-invocable: true
 |------|------|------|
 | baremetal build fails | dep not in `baremetal_white_list` | adjust whitelist |
 | flash fails | flash_tool / device wrong | check `bench_config.json` |
-| not triggered | needs self-hosted runner | check runner |
+| not triggered | `on_board=false`, push not on `main`, or no `:fire:` in any pushed commit | check the switch, branch and message |
+| analyzer exit 1 | no verified target, or ambiguity without a preference | read `on-board-resolution.json`; adjust `on_board_validation` |
+| analyzer exit 2 | bad `profile_arch` or missing field | use a CPU core, never a Conan arch family |
+| gold mismatch | `supportable-board-matrix.yml` and the mapping disagree | run `gates.py board` |
 
 ## General Checklist（通用排查清单）
 

@@ -1,4 +1,4 @@
-# fcpp Private Gitmoji Trigger Superset — Cheat Sheet（私有 gitmoji 触发超集速查表）
+# Private Gitmoji Trigger Superset — Cheat Sheet（私有 gitmoji 触发超集速查表）
 
 > Fact source: emoji parsing in `.github/workflows/metadata-controller.yml`. All skills reference this table, never copy it. 所有技能引用本表，不复制。
 
@@ -12,7 +12,7 @@
 | Docs（文档） | `:book:` | push + `workflow_triggers.docs=true` | `workflow_triggers.docs` |
 | Quality/security（质量/安全） | `:shield:` | push with emoji, or **any PR** (shift-left) + `workflow_triggers.security_scan=true` | `workflow_triggers.security_scan` |
 | Online cross-compile（在线交叉编译验证） | `:hammer_and_wrench:` | push + `workflow_triggers.cross_compile=true` | `workflow_triggers.cross_compile` |
-| hetai cross-compile/board（上板） | `:fire:` (or `🔥`) | push（`hetai-package-matrix.yml` separate check） | self-hosted, no switch |
+| hetai cross-compile/board（上板） | `:fire:` | push on `main` + `workflow_triggers.on_board=true` → `ci-orchestrator` calls `hetai-package-matrix` | `workflow_triggers.on_board` |
 
 ## General Rules（通用规则）
 
@@ -23,7 +23,7 @@
   self-hosted on-board route. 在线与上板两条路线互不触发。
 - **Canonical form（规范写法，推荐）**: emoji in the **parentheses right after the commit word**（放在主 commit 词后的括号里）:
   `<type>(<emoji>): <description>`
-  e.g. `feat(:fire:): cross-compile support`, `test(:beer:): vector add cases`, `chore(:package:): prepare release`.
+  e.g. `feat(:building_construction:): add a new API`, `test(:beer:): vector add cases`, `chore(:package:): prepare release`.
 - **Placement is free; the *set* is what counts（位置随意，看的是集合）**: only *which* emojis appear decides the pipelines — the controller greps the whole message. A long trigger name eats the header budget (`fix(:building_construction:): ` is 31 of 72 characters), so when the description needs the room put a **short non-triggering** emoji in the parentheses and move the pipeline emoji(s) to the body:
 
       fix(:bug:): replace the banned printf in the _Generic test
@@ -36,22 +36,22 @@
 
 ## Full Sweep（全量 / 全量测试）
 
-"全量" / "全量测试" / "走一遍全量" = **every online pipeline except auto-release**: build + tests + docs + security + cross-compile. It never drags in `:package:` (release) or `:fire:` (the self-hosted board route). 全量 = 除自动发版与上板外的全部在线流水线。
+"全量" / "全量测试" / "走一遍全量" = **every general online pipeline**: build + tests + docs + security. It never drags in `:package:` (release), `:hammer_and_wrench:` (online cross-compile) or `:fire:` (the self-hosted board route) — those are explicit, specialised requests. 全量 = build + tests + docs + security 四路；发版、在线交叉编译与上板都不在内。
 
 Triggers are grep-matched across **every** commit message in the push, so one push can request several pipelines at once. For a sweep, keep the emoji that fits the change in the parentheses and list the rest on a body line:
 
     feat(:building_construction:): add a C11 _Generic exercise to the C line
 
-    Requests the full sweep too: :beer: :book: :shield: :hammer_and_wrench:
+    Requests the full sweep too: :beer: :book: :shield:
 
 This is the only sanctioned use of emojis inside a body. 主 emoji 放括号、其余写正文，是正文里唯一允许出现 emoji 的场合。
 
-若括号里放的是**无触发** emoji（如 `:wrench:`），正文列表必须补上 `:building_construction:` —— 全量集合恰好是这五个：
+若括号里放的是**无触发** emoji（如 `:wrench:`），正文列表必须补上 `:building_construction:` —— 全量集合恰好是这四个：
 
-    :building_construction: :beer: :book: :shield: :hammer_and_wrench:
+    :building_construction: :beer: :book: :shield:
 
 If the parenthesised emoji triggers nothing, the body list must carry `:building_construction:` too; those
-five emojis *are* the sweep set. 括号里是触发 emoji 时它顶替 `:building_construction:`；否则正文要补齐。
+four emojis *are* the sweep set. 括号里是触发 emoji 时它顶替 `:building_construction:`；否则正文要补齐。
 
 ## Conventional Type → Emoji Map（类型 → emoji 映射，`het-commit` N5 使用）
 

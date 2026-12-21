@@ -1,6 +1,6 @@
 ---
 name: het-guide
-description: 'Onboarding & routing entry for the fcpp template. Use when: new users ask what this project can do automatically, where to start, how CI triggers work, or which skill to use. 新手导航/入口：项目能自动做什么、从哪开始、CI 怎么触发、该用哪个技能。'
+description: 'Onboarding & routing entry for this template. Use when: new users ask what this project can do automatically, where to start, how CI triggers work, or which skill to use. 新手导航/入口：项目能自动做什么、从哪开始、CI 怎么触发、该用哪个技能。'
 argument-hint: "Tell me what you want to do / 告诉我你想做什么"
 user-invocable: true
 license: Apache-2.0
@@ -31,13 +31,13 @@ license: Apache-2.0
 | Release（发版） | `chore(:package:): ...` | Auto release + version bump |
 | Docs（文档） | `docs(:book:): ...` | Bilingual docs |
 | Quality / security（质量/安全） | `ci(:shield:): ...` | Native gates (format/tidy/guard/gitleaks) + MegaLinter SAST — both block |
-| Board（上板） | `feat(:fire:): ...` | Cross-compile + board transfer |
+| Board（上板） | `ci(:fire:): ...` | self-hosted matrix; main only; needs `on_board` |
 
-> Canonical form: `type(:emoji:): description`. Prerequisite: the matching `workflow_triggers.*` must be `true` in `metadata.json`. 规范格式 `type(:emoji:): 描述`；前提是对应开关为 true（模板默认 build/tests/docs/security_scan/cross_compile 已开启，release 需自行打开；cross_compile 可单独用 `:hammer_and_wrench:` 触发）。
+> Canonical form: `type(:emoji:): description`. Prerequisite: the matching `workflow_triggers.*` must be `true` in `metadata.json`. 规范格式 `type(:emoji:): 描述`；前提是对应开关为 true（模板默认 build/tests/docs/security_scan/cross_compile/on_board 已开启，release 需自行打开；cross_compile 用 `:hammer_and_wrench:`，on_board 只在 main + `:fire:`）。
 
 ## Newbie 3 Steps（新手三步走：从零到发版）
 
-1. Open `metadata.json`, adjust `workflow_triggers.*` (build/tests/docs/security/cross_compile are on by default; enable release when needed). 按需调整开关（build/tests/docs/security 默认开启）。
+1. Open `metadata.json`, adjust `workflow_triggers.*` (build/tests/docs/security/cross_compile/on_board are on by default; enable release when needed). 按需调整开关（build/tests/docs/security/cross_compile/on_board 默认开启）。
 2. Write code, commit with `feat(:building_construction:): description`. 用规范格式提交。
 3. Check the GitHub **Actions** page; artifacts are in the bottom **Artifacts** area. 看 Actions 页，产物在 Artifacts。
 

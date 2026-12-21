@@ -1,6 +1,6 @@
 ---
 name: het-commit
-description: 'Auto Conventional Commit for the fcpp template (conventional + emoji superset, canonical form type(:emoji):). Use when: commit / conventional commit / split commits / auto commit. 自动规范提交：拆分改动并生成带正确 emoji 的规范提交。'
+description: 'Auto Conventional Commit for this template (conventional + emoji superset, canonical form type(:emoji):). Use when: commit / conventional commit / split commits / auto commit. 自动规范提交：拆分改动并生成带正确 emoji 的规范提交。'
 license: Apache-2.0
 argument-hint: "Scope or note (optional) / 提交范围或说明"
 user-invocable: true
@@ -20,10 +20,12 @@ user-invocable: true
 1. **Analyze**: `git status` + `git diff` (staged or working tree). 分析改动。
 2. **Classify**: map each file change to a conventional type. 分类。
 3. **Split**: different types → separate commits (feat/fix/docs/test/ci apart). 拆分。
-4. **Generate**: `<type>(<emoji>): <summary>` — **emoji in the parentheses after the commit word**, e.g. `test(:beer:): vector add cases`, `chore(:package:): prepare release`. 生成信息，emoji 放括号。
+4. **Generate**: `<type>(:emoji:): <summary>` — the scope **must** be a gitmoji, e.g. `test(:beer:): vector add cases`, `chore(:package:): prepare release`. 生成信息，scope 必须是 emoji；`fix(board):` 这类普通 scope 会被 `canonical-scope` 规则拒绝。
+   - Only automation may use a plain scope: `chore(release):`, `chore(deps):`, `build(deps):`.
    - Soft rule: emoji anywhere in the message still triggers CI, but always use the canonical placement. 软性规则下任意位置可触发，但一律按规范放括号。
 5. **Preview**: list every commit (type + files + message), **wait for confirmation**. 预览待确认。
 6. **Execute**: `git commit` after confirmation (no push by default). 确认后提交，默认不 push。
+7. **Validate**: `--check` runs commitlint on `HEAD` (plus the open PR title when `gh` is available); `--title` prints the squash-ready title. 提交后与开 PR 前复用同一份规则。
 
 ## Message Budget（篇幅预算 —— 硬性）
 
@@ -53,7 +55,7 @@ One push can ask for more than one pipeline: the controller greps **every** comm
 
     feat(:building_construction:): add a C11 _Generic exercise to the C line
 
-    Requests the full sweep too: :beer: :book: :shield: :hammer_and_wrench:
+    Requests the full sweep too: :beer: :book: :shield:
 
 ## Type → Emoji Map（触发对应 CI）
 
@@ -65,7 +67,7 @@ One push can ask for more than one pipeline: the controller greps **every** comm
 | Test cases | test | `:beer:` (tests) |
 | Docs/comments | docs | `:book:` (docs) |
 | CI/infra | ci | `:shield:` (security scan) |
-| Board/baremetal | feat/fix | `:fire:` (board build) |
+| Board/baremetal | feat/fix | `:fire:` (self-hosted board matrix; not part of a sweep) |
 
 > Rule: test→`:beer:`, docs→`:book:`, build-related→`:building_construction:` — one message, two channels. 一石二鸟。
 
@@ -89,7 +91,7 @@ One push can ask for more than one pipeline: the controller greps **every** comm
 
 ## Checklist（自检清单）
 
-- [ ] Each commit has conventional prefix + correct emoji. 前缀 + emoji 正确。
+- [ ] Each commit has a conventional prefix and a `:emoji:` scope (automation scopes excepted). 前缀 + emoji scope 正确。
 - [ ] Subject ≤ 72 chars; body absent, or ≤ 3 lines / 200 chars. 篇幅达标。
 - [ ] Different types split. 已拆分。
 - [ ] Breaking annotated. breaking 已标注。

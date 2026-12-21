@@ -5,11 +5,11 @@ epipolar rectification, SGBM matching, disparity-to-depth conversion and point c
 
 ## Badges
 
-![License](https://img.shields.io/github/license/HeT-FTI/fcpp?color=blue&label=license)
+![License](https://img.shields.io/github/license/weimin77/stereo_vision?color=blue&label=license)
 ![C++](https://img.shields.io/badge/C%2B%2B-17%2F20%2F23-blue?logo=c%2B%2B&logoColor=white)
 ![Modules](https://img.shields.io/badge/modules-C%2B%2B23%20experimental-purple?logo=c%2B%2B&logoColor=white)
-![CI](https://github.com/HeT-FTI/fcpp/actions/workflows/ci-orchestrator.yml/badge.svg)
-![Release](https://github.com/HeT-FTI/fcpp/actions/workflows/semver-release.yml/badge.svg)
+![CI](https://github.com/weimin77/stereo_vision/actions/workflows/ci-orchestrator.yml/badge.svg)
+![Release](https://github.com/weimin77/stereo_vision/actions/workflows/semver-release.yml/badge.svg)
 ![CMake](https://img.shields.io/badge/cmake-3.28%2B-orange?logo=cmake)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python)
 ![Doxygen](https://img.shields.io/badge/docs-Doxygen-green?logo=doxygen&logoColor=white)
@@ -152,7 +152,7 @@ as a **soft rule** the emoji also triggers from anywhere in the message:
 | Docs | `:book:` | `workflow_triggers.docs` |
 | Security / lint | `:shield:` | `workflow_triggers.security_scan` (also runs on every PR) |
 | Online cross-compile | `:hammer_and_wrench:` | `workflow_triggers.cross_compile` (Conan cross-build from a generated profile; decoupled: the emoji starts only this one) |
-| Board cross-build | `:fire:` (or `🔥`) | hetai self-hosted runner |
+| Board cross-build | `:fire:` | `workflow_triggers.on_board` + the hardware-verified gold standard (self-hosted runner) |
 
 > **Note**: `workflow_triggers.build` / `.tests` / `.docs` / `.security_scan` are
 > enabled by default (commit-lint & schema gates always run on push/PR; build/tests/security
@@ -160,9 +160,10 @@ as a **soft rule** the emoji also triggers from anywhere in the message:
 > `release` needs both halves: the switch is the standing permission, the gitmoji is this push's
 > intent. `build_type` is the project's default build type and gates nothing.
 >
-> **This project turns `cross_compile` off** (`workflow_triggers.cross_compile=false`): the library
-> depends on OpenCV, which is not in `baremetal_white_list`, so a baremetal cross-build cannot resolve
-> its dependencies.
+> **This project turns `cross_compile` and `on_board` off** (`workflow_triggers.cross_compile=false`,
+> `workflow_triggers.on_board=false`): the library depends on OpenCV, which is not in `baremetal_white_list`,
+> so a baremetal cross-build cannot resolve its dependencies, and board CI is not enabled. The RV1106
+> cross-build uses the local profile in `profiles/rv1106.jinja`.
 
 ## Crash Course of Build
 
@@ -263,12 +264,12 @@ fails with a file-not-found (that failure is intentional).
 ### 5. Run MegaLinter locally (blocking SAST)
 
 MegaLinter mirrors the CI `megalinter` job (`.github/workflows/security-linters.yml`): same config
-(`.github/misc/.mega-linter.yml`), same full image, and the same version (`v8.8.0`, pinned to match the
-CI action). It runs the SAST layer — gitleaks / semgrep / checkov / devskim, plus clang-format
+(`.github/misc/.mega-linter.yml`), same full image, and the same version (`v10.2.0`, pinned to match the
+CI action). It runs the SAST layer — betterleaks / semgrep / checkov / devskim, plus clang-format
 & cppcheck. The **required** gates (clang-format / clang-tidy / gitleaks with pinned tool versions) are the
 native `quality-gates` job of the same workflow.
 
-Prerequisites: Docker (or Podman) + Node.js ≥ 20.
+Prerequisites: Docker (or Podman) + Node.js ≥ 22.18.
 
 ```bash
 bash .github/misc/run-megalinter.sh             # lint the whole codebase
@@ -287,7 +288,7 @@ python3 .github/misc/gates.py guard
 `GATES_INCLUDE` is only needed outside CI: CI obtains the OpenCV headers from apt via the
 `conandata.yml` → `mapping` table.
 
-- The first run pulls the `v8.8.0` image (a few GB — cached on later runs).
+- The first run pulls the `v10.2.0` image (a few GB — cached on later runs).
 - Reports are written to `megalinter-reports/` (git-ignored); per-linter details are in
   `megalinter-reports/linters_logs/ERROR-*.log`.
 - The runner (`mega-linter-runner`) is a devDependency — `npm ci` installs it, or it is fetched
@@ -315,7 +316,9 @@ project-root/
 │   ├── skills/               # canonical: 15 task skills + het-agent + _shared + manifest.json
 │   │   └── _shared/skillkit/ # validate / sync / catalog tool
 │   ├── misc/                 # clang-format(-c/cpp) / clang-tidy / gitleaks / releaserc / commitlint /
-│   │                         # metadata.schema / mega-linter / pre-commit / labels / Codegen-Starter.txt
+│   │                         # metadata.schema / mega-linter / pre-commit / scaffold / on-board / Codegen-Starter.txt
+│   ├── project/              # Project-owned scaffold tolerance manifest + patches (scaffold.json)
+│   ├── rulesets/             # GitHub branch protection ruleset (main.json)
 │   ├── CODEOWNERS            # Required reviewers
 │   ├── CONTRIBUTING.md       # Contribution & commit conventions
 │   ├── dependabot.yml        # Grouped monthly dependency updates
@@ -328,7 +331,7 @@ project-root/
 ├── profiles/                 # Conan cross-compilation profiles
 ├── tools/stereo_cli/         # Tracked offline CLI and integration tests
 ├── benchmark/                # Cross-compile & on-board benchmark framework (kept, unused here)
-├── .hetai/                   # hetai package matrix (cross-compile targets)
+├── .hetai/                   # legacy hetai matrix config (board CI now uses on_board + gold standard)
 ├── workspace/                # Agentic Coding work products (git-ignored)
 │   └── stereo-migration-plan.md  # Implementation plan and result log
 ├── docs/                     # Documentations root

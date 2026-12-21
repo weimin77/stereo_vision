@@ -1,0 +1,48 @@
+--- a/conanfile.py
++++ b/conanfile.py
+@@ -108,10 +108,21 @@
+     # Binary configuration
+     settings = "os", "compiler", "build_type", "arch"
+     options = {"shared": [True, False], "fPIC": [True, False]}
+-    default_options = {"shared": _metadata.get('is_shared'), "fPIC": True}  # inherit from config
+-
+-    # Sources live beside this recipe; api/* rides along so the pybind11 module is part of the package.
+-    exports_sources = ["CMakeLists.txt", "src/*", "include/*", "api/*", METADATA_FILENAME, "LICENSE"]
++    # opencv is pinned to the modules this project uses: highgui pulls in a GUI stack,
++    # with_ffmpeg pulls a dozen codec libraries and with_vaapi a system libva. None of the
++    # three is needed for imgcodecs/calib3d, and each one turns a host build into a
++    # system-package hunt (vaapi/system fails outright when libva-dev is absent).
++    default_options = {
++        "shared": _metadata.get('is_shared'),
++        "fPIC": True,
++        "opencv/*:highgui": False,
++        "opencv/*:with_ffmpeg": False,
++        "opencv/*:with_vaapi": False,
++    }  # inherit from config
++
++    # Sources live beside this recipe; api/* is optional and rides along only when it exists.
++    exports_sources = (["CMakeLists.txt", "src/*", "include/*", METADATA_FILENAME, "LICENSE"] +
++                       (["api/*"] if (Path(__file__).parent / "api").is_dir() else []))
+     exports = ["conandata.yml", METADATA_FILENAME, "LICENSE"]
+ 
+     generators = "VirtualBuildEnv", "VirtualRunEnv"
+@@ -335,6 +346,10 @@
+             if value:
+                 self.info.conf.define(key, str(value))
+ 
++        # Instrumented archives carry __gcov_* symbols that a plain consumer cannot link, so the
++        # two variants must not share a package id. Without this, a consumer narrows the run with
++        # `-c user.het:run_tests=False` and still resolves the instrumented binary from cache.
++        self.info.conf.define("user.het:run_tests", self._coverage_enabled())
+ 
+     def build(self):
+         cmake = CMake(self)
+@@ -577,6 +592,8 @@
+         self.cpp_info.components[f"{self.name}_cpp"].requires = [[_t := _.split('@')[1],
+                                                                   conan_targets[_t] if _t in conan_targets
+                                                                   else _t][-1] for _ in _cpp]
++        if self.settings.compiler == "gcc" and Version(str(self.settings.compiler.version)) < "9":
++            self.cpp_info.components[f"{self.name}_cpp"].system_libs.append("stdc++fs")
+         # A component may need another component: the edge belongs to the project, not to the recipe.
+         for _from, _to in self._component_requires().items():
+             self.cpp_info.components[_from].requires += _to

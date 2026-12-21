@@ -1,22 +1,9 @@
 #!/usr/bin/env python3
-"""
-run_bench.py  ─  One-click MCU benchmark: build + flash.
-
-Steps:
-  1. Read bench_config.json  (hardware settings)
-  2. Read ../metadata.json   (library name)
-  3. Auto-generate Conan profile in profiles/<mcu>.profile
-  4. Run: conan build . -pr:h profiles/<mcu>.profile --build=missing
-  5. Run: download.py to flash benchmark.bin to the target
-
-Usage:
-    python3 script/run_bench.py
-    python3 script/run_bench.py --no-flash
-    python3 script/run_bench.py --config my_board.json
-"""
+"""One-click MCU benchmark: read config and metadata, generate a Conan profile, build, then flash."""
 
 import argparse
 import json
+import math
 import os
 import subprocess
 import sys
@@ -27,6 +14,19 @@ BENCH_DIR  = SCRIPT_DIR.parent
 ROOT_DIR   = BENCH_DIR.parent
 
 _BUILD_CPPSTD = None
+
+# Base Firmware owns getTicks() and its unit varies by board; express the verified rates in one canonical unit so every target emits integer ns.
+BENCH_TICK_NS_BY_MCU = {
+    "cortex-m0": (125, 8),          # BAT32: 64 MHz expanded cycle counter
+    "cortex-m3": (1_000_000, 1),    # STM32F205: 1 ms tick
+    "cortex-m4": (1_000, 1),        # GD32F470: high-resolution us tick
+    "cortex-m7": (1_000_000, 1),    # STM32F767: 1 ms tick
+    "cortex-m23": (1_000, 1),       # GD32L233: us tick
+    "cortex-m33": (1_000_000, 1),   # STM32U575: 1 ms tick
+}
+
+BENCHMARK_TARGET_WINDOW_NS = 100_000_000
+BENCHMARK_INITIAL_REPEAT = 100
 
 
 def build_cppstd():
@@ -67,6 +67,12 @@ CONAN_ARCH_MAP = {
     "cortex-a73":    "armv8",
     "cortex-a76":    "armv8",
     "cortex-a78":    "armv8",
+    # ── RISC-V Linux ────────────────────────────────────────────
+    "riscv64":       "riscv64",
+    # ── Native Linux host ───────────────────────────────────────
+    "x86_64":        "x86_64",
+    "native-x86_64": "x86_64",
+    "host-x86_64":   "x86_64",
 }
 
 
@@ -77,6 +83,33 @@ def load_json(path: Path) -> dict:
 
 def _flags_list(flags: list) -> str:
     return "[" + ",".join(f'"{x}"' for x in flags) + "]"
+
+
+def _benchmark_timing_options(
+    cfg: dict, package_name: str, default_tick_ns: tuple[int, int]
+) -> list[str]:
+    tick_hz = int(cfg.get("benchmark_tick_hz", 0))
+    if tick_hz > 0:
+        common = math.gcd(1_000_000_000, tick_hz)
+        tick_ns = (1_000_000_000 // common, tick_hz // common)
+    else:
+        tick_ns = default_tick_ns
+    num, den = tick_ns
+    if tick_hz <= 0:
+        tick_hz = (1_000_000_000 * tick_ns[1]) // tick_ns[0]
+    default_target_ticks = max(100, tick_hz // 10)
+    target_ticks = int(
+        cfg.get("benchmark_target_ticks", default_target_ticks)
+    )
+    initial_repeat = int(cfg.get("benchmark_initial_repeat", BENCHMARK_INITIAL_REPEAT))
+    if num <= 0 or den <= 0 or target_ticks <= 0 or initial_repeat <= 0:
+        raise ValueError("benchmark timing fields must be positive")
+    return [
+        f"{package_name}/*:tick_ns_num={num}",
+        f"{package_name}/*:tick_ns_den={den}",
+        f"{package_name}/*:target_ticks={target_ticks}",
+        f"{package_name}/*:initial_repeat={initial_repeat}",
+    ]
 
 
 def generate_profile(cfg: dict, lib_name: str) -> Path:
@@ -90,12 +123,19 @@ def generate_profile(cfg: dict, lib_name: str) -> Path:
     toolchain_version = str(cfg.get("toolchain_package_version", "11.3.rel1"))
     extra_cflags      = cfg.get("extra_cflags", [])
 
-    arch     = CONAN_ARCH_MAP.get(mcu, "armv7")
+    # `profile_arch` is the physical-core contract and `conan_arch` the ABI-qualified build selector; keep both so package and benchmark resolve the same binary.
+    arch     = str(cfg.get("conan_arch") or CONAN_ARCH_MAP.get(mcu, "armv7"))
     pkg_name = f"{lib_name}_bench_mcu"
 
     flags = [f"-mcpu={mcu}", "-mthumb", f"-mfloat-abi={float_abi}"]
     if fpu != "none":
         flags.append(f"-mfpu={fpu}")
+    timing_options = _benchmark_timing_options(
+        cfg,
+        pkg_name,
+        BENCH_TICK_NS_BY_MCU.get(mcu, (1_000, 1)),
+    )
+    timing_options_text = "".join(f"{option}\n" for option in timing_options)
     flags.extend(extra_cflags)
     flags_str = _flags_list(flags)
 
@@ -118,6 +158,7 @@ def generate_profile(cfg: dict, lib_name: str) -> Path:
         f"{pkg_name}/*:fpu={fpu}\n"
         f"{pkg_name}/*:algo_flash_origin={flash_origin}\n"
         f"{pkg_name}/*:algo_ram_origin={ram_origin}\n"
+        f"{timing_options_text}"
         "\n"
         "[conf]\n"
         "tools.cmake.cmaketoolchain:system_name=Generic\n"
@@ -162,37 +203,85 @@ def generate_profile_linux(cfg: dict, lib_name: str) -> Path:
     toolchain_version = str(cfg.get("toolchain_package_version", "11.3.rel1"))
     extra_cflags      = cfg.get("extra_cflags", [])
 
-    arch = CONAN_ARCH_MAP.get(cpu, "armv7")
+    arch = str(cfg.get("profile_arch") or CONAN_ARCH_MAP.get(cpu, "armv7"))
+    is_native_x86 = arch == "x86_64"
+    is_riscv64 = arch == "riscv64"
+    # Conan's Linux/armv8 and armv8.3 profiles select the AArch64 toolchain: -mcpu is valid, ARM32-only float ABI/FPU switches are not.
+    is_aarch64 = arch in {"armv8", "armv8.3"}
 
-    flags = [f"-mcpu={cpu}"]
-    if fpu not in ("none", ""):
+    flags = []
+    if not is_native_x86 and not is_riscv64:
+        flags.append(f"-mcpu={cpu}")
+    if not is_native_x86 and not is_riscv64 and not is_aarch64 and fpu not in ("none", ""):
         flags += [f"-mfloat-abi={float_abi}", f"-mfpu={fpu}"]
-    elif float_abi:
+    elif not is_native_x86 and not is_riscv64 and not is_aarch64 and float_abi:
         flags.append(f"-mfloat-abi={float_abi}")
     flags.extend(extra_cflags)
+    timing_options = _benchmark_timing_options(
+        cfg,
+        f"{lib_name}_bench_mcu",
+        (1_000, 1),
+    )
     flags_str = _flags_list(flags)
 
-    profile_content = (
-        "# AUTO-GENERATED by script/run_bench.py — do not edit manually.\n"
-        "[settings]\n"
-        "os=Linux\n"
-        f"arch={arch}\n"
-        "compiler=gcc\n"
-        f"compiler.version={compiler_version}\n"
-        f"compiler.cppstd={build_cppstd()}\n"
-        "compiler.libcxx=libstdc++11\n"
-        "build_type=Release\n"
-        "\n"
-        "[conf]\n"
-        f"tools.cmake.cmaketoolchain:extra_variables={{\"TARGET_MCU\": \"{cpu}\"}}\n"
-        f"tools.build:cflags={flags_str}\n"
-        f"tools.build:cxxflags={flags_str}\n"
-        f"tools.build:exelinkflags={flags_str}\n"
-        f"tools.build:sharedlinkflags={flags_str}\n"
-        "\n"
-        "[tool_requires]\n"
-        f"arm-toolchain/{toolchain_version}\n"
-    )
+    profile_lines = [
+        "# AUTO-GENERATED by script/run_bench.py — do not edit manually.",
+        "[settings]",
+        "os=Linux",
+        f"arch={arch}",
+        "compiler=gcc",
+        f"compiler.version={compiler_version}",
+        f"compiler.cppstd={build_cppstd()}",
+        "compiler.libcxx=libstdc++11",
+        "build_type=Release",
+        "",
+        "[options]",
+        *timing_options,
+        "",
+        "[conf]",
+        f"tools.cmake.cmaketoolchain:extra_variables={{\"TARGET_MCU\": \"{cpu}\"}}",
+    ]
+
+    if flags:
+        profile_lines.extend(
+            [
+                f"tools.build:cflags={flags_str}",
+                f"tools.build:cxxflags={flags_str}",
+                f"tools.build:exelinkflags={flags_str}",
+                f"tools.build:sharedlinkflags={flags_str}",
+            ]
+        )
+
+    if is_native_x86:
+        profile_lines.extend(
+            [
+                f'tools.build:compiler_executables={{"c":"/usr/bin/gcc-{compiler_version}","cpp":"/usr/bin/g++-{compiler_version}"}}',
+                "",
+                "[buildenv]",
+                f"CC=/usr/bin/gcc-{compiler_version}",
+                f"CXX=/usr/bin/g++-{compiler_version}",
+            ]
+        )
+    elif is_riscv64:
+        profile_lines.extend(
+            [
+                f'tools.build:compiler_executables={{"c":"/usr/bin/riscv64-linux-gnu-gcc","cpp":"/usr/bin/riscv64-linux-gnu-g++","ar":"/usr/bin/riscv64-linux-gnu-ar","ranlib":"/usr/bin/riscv64-linux-gnu-ranlib","strip":"/usr/bin/riscv64-linux-gnu-strip"}}',
+                "",
+                "[buildenv]",
+                "CC=/usr/bin/riscv64-linux-gnu-gcc",
+                "CXX=/usr/bin/riscv64-linux-gnu-g++",
+            ]
+        )
+    else:
+        profile_lines.extend(
+            [
+                "",
+                "[tool_requires]",
+                f"arm-toolchain/{toolchain_version}",
+            ]
+        )
+
+    profile_content = "\n".join(profile_lines) + "\n"
 
     profiles_dir = BENCH_DIR / "profiles"
     profiles_dir.mkdir(exist_ok=True)
@@ -230,6 +319,11 @@ def deploy_linux(cfg: dict) -> None:
 
     elif deploy_tool == "adb":
         pass  # adb uses default device; no extra args needed
+    elif deploy_tool == "local":
+        cmd = [str(elf_path)]
+        print(f">> {' '.join(cmd)}")
+        subprocess.run(cmd, check=True)
+        return
 
     print(f">> {' '.join(cmd)}")
     subprocess.run(cmd, check=True)
@@ -300,7 +394,7 @@ def main():
     cfg_path = BENCH_DIR / args.config
     if not cfg_path.exists():
         print(f"[ERROR] Config not found: {cfg_path}")
-        print("  Copy platform/bench_config.json and edit it for your board.")
+        print("  Copy platform/bench_config.json to a project-owned path and pass --config; do not edit platform/.")
         sys.exit(1)
 
     cfg      = load_json(cfg_path)

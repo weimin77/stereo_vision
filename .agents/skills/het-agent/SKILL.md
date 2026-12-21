@@ -1,6 +1,6 @@
 ---
 name: het-agent
-description: 'Autonomous routing agent for the fcpp template. Use when: a natural-language composite task spans multiple skills (e.g. "add etl tests and commit", "audit and fix", "test then release"). A1 是技能体系唯一路由主体：意图识别、技能组合、护栏与汇报。'
+description: 'Autonomous routing agent for this template. Use when: a natural-language composite task spans multiple skills (e.g. "add etl tests and commit", "audit and fix", "test then release"). A1 是技能体系唯一路由主体：意图识别、技能组合、护栏与汇报。'
 argument-hint: "Describe your composite task in natural language / 用自然语言描述综合任务"
 user-invocable: true
 license: Apache-2.0
@@ -35,7 +35,7 @@ license: Apache-2.0
 
 ## Available Skills（可用技能范围）
 
-- **Template built-in（模板内置）**: all `het-*` skills registered in `manifest.json`.
+- **Template built-in（模板内置）**: all task skills in `manifest.skills`; the router itself is `manifest.agent`.
 - **Public accessible（公开白名单）**: environment-provided generic skills in `manifest.agent.public_skill_whitelist` (e.g. `project-setup-info-local`).
 - Outside the whitelist: not called unless explicitly requested. 白名单外默认不调用。
 

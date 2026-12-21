@@ -134,6 +134,11 @@
       "options": [
         { "label": "查看当前设置和最近一次调用", "value": "--status" },
         { "label": "查看本机模型和推理档位", "value": "--list-models" },
+        { "label": "V3 · 多轮规划、自动审查和按需咨询", "value": "--v3" },
+        { "label": "把当前模型和强度设为 V3 共享默认值", "value": "--share-defaults" },
+        { "label": "V3 · 清除本项目覆盖并使用共享默认值", "value": "--use-defaults" },
+        { "label": "V2 · 多轮规划、审查和最多两次修正", "value": "--v2" },
+        { "label": "V1 · 仅本轮规划", "value": "--v1" },
         { "label": "启用规划助手", "value": "--enable" },
         { "label": "关闭规划助手", "value": "--disable" }
       ]

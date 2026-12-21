@@ -45,6 +45,9 @@ on:
       trigger_cross_compile:
         description: 'Whether to trigger the online cross-compile workflow'
         value: ${{ jobs.analyze.outputs.trigger_cross_compile }}
+      trigger_on_board:
+        description: 'Whether to trigger the self-hosted board matrix (on_board + :fire:)'
+        value: ${{ jobs.analyze.outputs.trigger_on_board }}
       
       # Test configuration
       saving_tests_log:
@@ -73,6 +76,7 @@ jobs:
       trigger_docs: ${{ steps.compute_triggers.outputs.trigger_docs }}
       trigger_security: ${{ steps.compute_triggers.outputs.trigger_security }}
       trigger_cross_compile: ${{ steps.compute_triggers.outputs.trigger_cross_compile }}
+      trigger_on_board: ${{ steps.compute_triggers.outputs.trigger_on_board }}
       
       # Test configuration
       saving_tests_log: ${{ steps.read_metadata.outputs.saving_tests_log }}
@@ -106,6 +110,8 @@ jobs:
           done
           wf_build=${wf[build]}; wf_tests=${wf[tests]}; wf_release=${wf[release]}
           wf_docs=${wf[docs]}; wf_security=${wf[security]}; wf_cross=${wf[cross]}
+          # on_board is optional: a derived project can upgrade before deciding to run boards.
+          wf_on_board=$(jq -r '.workflow_triggers.on_board // false | tostring' metadata.json)
           
           # Output all values
           echo "pkg_name=$pkg_name" >> $GITHUB_OUTPUT
@@ -120,6 +126,7 @@ jobs:
           echo "wf_docs=$wf_docs" >> $GITHUB_OUTPUT
           echo "wf_security=$wf_security" >> $GITHUB_OUTPUT
           echo "wf_cross=$wf_cross" >> $GITHUB_OUTPUT
+          echo "wf_on_board=$wf_on_board" >> $GITHUB_OUTPUT
           
           # Log for debugging
           echo "📦 Package: $pkg_name v$version"
@@ -127,7 +134,7 @@ jobs:
           echo "🧪 Trigger Tests: $trigger_tests"
           echo "📝 Saving Test Logs: $saving_tests_log"
           echo "📊 Code Coverage: $activate_code_coverage"
-          echo "🎛️  Workflow Toggles: build=$wf_build tests=$wf_tests release=$wf_release docs=$wf_docs security=$wf_security cross=$wf_cross"
+          echo "🎛️  Workflow Toggles: build=$wf_build tests=$wf_tests release=$wf_release docs=$wf_docs security=$wf_security cross=$wf_cross board=$wf_on_board"
 
       - name: Compute workflow triggers
         id: compute_triggers
@@ -141,6 +148,7 @@ jobs:
           WF_DOCS: ${{ steps.read_metadata.outputs.wf_docs }}
           WF_SECURITY: ${{ steps.read_metadata.outputs.wf_security }}
           WF_CROSS: ${{ steps.read_metadata.outputs.wf_cross }}
+          WF_ON_BOARD: ${{ steps.read_metadata.outputs.wf_on_board }}
         run: |
           # Initialize trigger flags
           trigger_build="false"
@@ -149,6 +157,7 @@ jobs:
           trigger_docs="false"
           trigger_security="false"
           trigger_cross_compile="false"
+          trigger_on_board="false"
           
           # Check commit messages for emoji triggers
           has_build_emoji="false"
@@ -182,13 +191,17 @@ jobs:
             has_cross_emoji="true"
           fi
           
+          has_fire_emoji="false"
+          if echo "$COMMIT_MESSAGES" | grep -q ':fire:'; then
+            has_fire_emoji="true"
+          fi
+
           # build: :building_construction: on push + workflow_triggers.build
           if [[ "$EVENT_NAME" == "push" && "$has_build_emoji" == "true" && "$WF_BUILD" == "true" ]]; then
             trigger_build="true"
           fi
           
-          # tests: :beer: on push + trigger_tests + workflow_triggers.tests
-          # (deliberately NOT gated on build_type: a switch grants permission, a state must not)
+          # tests: `:beer:` on push + trigger_tests + workflow_triggers.tests; not gated on build_type, because a switch grants permission and a state must not.
           if [[ "$EVENT_NAME" == "push" && "$has_test_emoji" == "true" && "$TRIGGER_TESTS_FLAG" == "true" && "$WF_TESTS" == "true" ]]; then
             trigger_tests="true"
           fi
@@ -213,11 +226,14 @@ jobs:
             fi
           fi
 
-          # cross compile: :hammer_and_wrench: on push + workflow_triggers.cross_compile
-          # Deliberately absent from the shift-left block below -- this pipeline is
-          # decoupled, so only its own emoji starts it.
+          # cross compile: `:hammer_and_wrench:` on push + workflow_triggers.cross_compile; absent from the shift-left block because this pipeline is decoupled.
           if [[ "$EVENT_NAME" == "push" && "$has_cross_emoji" == "true" && "$WF_CROSS" == "true" ]]; then
             trigger_cross_compile="true"
+          fi
+
+          # on board: `:fire:` on push + workflow_triggers.on_board (switch + intent), main only because the orchestrator has no other branch trigger.
+          if [[ "$EVENT_NAME" == "push" && "$has_fire_emoji" == "true" && "$WF_ON_BOARD" == "true" ]]; then
+            trigger_on_board="true"
           fi
           
           # Shift-left on pull_request: build/tests are required gates, no emoji needed
@@ -237,6 +253,7 @@ jobs:
           echo "trigger_docs=$trigger_docs" >> $GITHUB_OUTPUT
           echo "trigger_security=$trigger_security" >> $GITHUB_OUTPUT
           echo "trigger_cross_compile=$trigger_cross_compile" >> $GITHUB_OUTPUT
+          echo "trigger_on_board=$trigger_on_board" >> $GITHUB_OUTPUT
           
           # Log trigger decisions
           echo "📋 Workflow Trigger Decisions:"

@@ -1,5 +1,39 @@
 # Benchmark 模块版本更新记录
 
+## v0.4.2-dev - 2026-11-09
+
+### 变更
+
+- `RESULT` 统一为每次用例调用的纳秒平均耗时，报告单位固定为 `ns/call`。
+- `benchmark-report.md` 将 `RESULT` 精确换算为 `ms/call`，并新增标准化
+  benchmark log 与换算公式板块。
+- 新增 `UNIT|ns_per_call` 与 `REPEAT|<case>|<n>` 协议行。
+- 目标 tick 频率由 `run_bench.py` 显式注入；M0、M3、M4、M7、M23、M33
+  分别按当前 Base Firmware 的 cycles/ms/µs 基准换算。
+- 以约 100 ms 为目标自动倍增重复次数，并保证低分辨率 tick 至少累计 100 个
+  原始 tick，避免 M7/M33 的 1 ms tick
+  将结果量化成 `1`。
+
+## v0.4.1-dev - 2026-07-21
+
+### 变更
+
+- 补充 `fcpp-dev` 分支 watcher `v1.3.0` 闭环联调记录。
+- 计划执行一次真实开发者 push 触发，用于验证：
+  - GitHub Actions 四矩阵构建
+  - self-hosted runner 容器化 build
+  - board bundle 自动下发
+  - watcher 自动消费与 `benchmark-report.md` 输出
+  - Build Registry 对 `run_id / github_run_attempt / run_key` 的登记
+- 计划在同一 `run_id` 上追加一次 `re-run jobs` 验证，确认 attempt-aware 记录不会覆盖首次执行结果。
+
+### 验证目标
+
+- `linux-armv7-11.3.rel1`
+- `linux-x86_64-11.3.rel1`
+- `baremetal-cortex-m0-11.3.rel1`
+- `baremetal-cortex-m4-11.3.rel1`（当前为 placeholder 验证，不要求物理板卡执行）
+
 ## v0.4.0 - 2026-06-16
 
 ### 变更

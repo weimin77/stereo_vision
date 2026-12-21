@@ -1,7 +1,6 @@
 name: CI Orchestrator
 
-# Entry point: reads metadata.json once, then calls the downstream workflows
-# ubuntu-latest rolls 24.04 -> 26.04 (Oct-Nov 2026); a probe branch proved these workflows green on both.
+# Entry point: reads metadata.json once, then calls the downstream workflows; ubuntu-latest rolls 24.04 -> 26.04 around Oct-Nov 2026.
 
 on:
   push:
@@ -23,11 +22,26 @@ concurrency:
 # least privilege: no workflow-level permissions block; each job scopes its own token
 
 jobs:
+  # Step 0: reject scaffold drift before any other preflight runs.
+  scaffold-check:
+    name: Scaffold Check
+    if: ${{ github.event_name != 'push' || github.event.commits[0].message != 'Initial commit' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Compare scaffold files with the pinned release
+        run: python3 .github/misc/scaffold_check.py
+
   # Step 1: Call the metadata controller to analyze metadata.json
   controller:
     name: Analyze Metadata
     # skip every pipeline on the template instantiation push ("Initial commit")
     if: ${{ github.event_name != 'push' || github.event.commits[0].message != 'Initial commit' }}
+    needs: [commit-lint, schema-check, skills-contract]
     uses: ./.github/workflows/metadata-controller.yml
     with:
       event_name: ${{ github.event_name }}
@@ -58,6 +72,7 @@ jobs:
           echo "  📚 Docs:       ${{ needs.controller.outputs.trigger_docs }}"
           echo "  🛡️  Security:  ${{ needs.controller.outputs.trigger_security }}"
           echo "  🛠️  Cross compile: ${{ needs.controller.outputs.trigger_cross_compile }}"
+          echo "  🔥  On-board:    ${{ needs.controller.outputs.trigger_on_board }}"
           echo ""
           echo "⚙️  Test Configuration:"
           echo "  Save Logs: ${{ needs.controller.outputs.saving_tests_log }}"
@@ -70,6 +85,7 @@ jobs:
     name: Commit Lint
     # Skip on the template instantiation push (see controller job above).
     if: ${{ github.event_name != 'push' || github.event.commits[0].message != 'Initial commit' }}
+    needs: scaffold-check
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -94,8 +110,7 @@ jobs:
           EVENT_BEFORE: ${{ github.event.before }}
         run: |
           FROM="$EVENT_BEFORE"
-          # A force push that rewinds history leaves `before` unreachable: the object may
-          # not exist in the clone at all ("Invalid revision range"). Fall back to the tip.
+          # A force push that rewinds history can leave `before` unreachable, so fall back to the tip when the revision range is invalid.
           if [[ "$FROM" =~ ^0+$ ]] || ! git cat-file -e "${FROM}^{commit}" 2>/dev/null \
              || ! git merge-base --is-ancestor "$FROM" HEAD; then
             FROM="HEAD~1"
@@ -108,11 +123,18 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: printf '%s' "$PR_TITLE" | ./node_modules/.bin/commitlint --config .github/misc/commitlint.config.js
 
+      - name: Lint PR commits
+        if: github.event_name == 'pull_request'
+        run: |
+          FROM="$(git merge-base "origin/${{ github.base_ref }}" HEAD)"
+          ./node_modules/.bin/commitlint --config .github/misc/commitlint.config.js --from "$FROM" --to HEAD --verbose
+
   # Step 2c: Validate metadata.json against the machine-readable contract
   schema-check:
     name: Metadata Schema
     # Skip on the template instantiation push (see controller job above).
     if: ${{ github.event_name != 'push' || github.event.commits[0].message != 'Initial commit' }}
+    needs: scaffold-check
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -131,11 +153,32 @@ jobs:
       - name: Validate metadata.json
         run: ./node_modules/.bin/ajv validate -s .github/misc/metadata.schema.json -d metadata.json --spec=draft7
 
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install Python test dependencies
+        run: |
+          python3 -m pip install --only-binary :all: pyyaml==6.0.2
+
+      - name: Validate the board contract
+        run: |
+          python3 -m unittest discover -s .github/misc -p 'test_*.py'
+          python3 .github/misc/gates.py board
+          python3 .github/misc/gates.py neutral
+
+      - name: Validate supportable-board-matrix.yml
+        run: |
+          python3 -c "import json,yaml; json.dump(yaml.safe_load(open('.github/misc/supportable-board-matrix.yml', encoding='utf-8')), open('/tmp/board.json','w',encoding='utf-8'))"
+          ./node_modules/.bin/ajv validate -s .github/misc/supportable-board-matrix.schema.json -d /tmp/board.json --spec=draft7
+
   # Step 2d: Validate the canonical Agent Skills tree and materialize the harness views
   skills-contract:
     name: Skills Contract
     # Skip on the template instantiation push (see controller job above).
     if: ${{ github.event_name != 'push' || github.event.commits[0].message != 'Initial commit' }}
+    needs: scaffold-check
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -161,12 +204,32 @@ jobs:
             exit 1
           fi
 
+  # Step 2e: Run project-owned gates injected by downstream repositories
+  project-gates:
+    name: Project Gates
+    if: ${{ github.event_name != 'push' || github.event.commits[0].message != 'Initial commit' }}
+    needs: [commit-lint, schema-check, skills-contract]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Run project-owned gates
+        run: |
+          if [ -x .github/project/ci.sh ]; then
+            bash .github/project/ci.sh
+          else
+            echo "::notice::no project gates in this repository"
+          fi
+
   # Step 3: Trigger downstream workflows based on controller outputs
   
   build:
     name: Build
     needs: controller
-    if: needs.controller.outputs.trigger_build == 'true'
+    if: needs.controller.outputs.trigger_build == 'true' || needs.controller.outputs.trigger_release == 'true'
     uses: ./.github/workflows/ci-build-test.yml
     with:
       pkg_name: ${{ needs.controller.outputs.pkg_name }}
@@ -175,7 +238,7 @@ jobs:
   tests:
     name: Tests
     needs: controller
-    if: needs.controller.outputs.trigger_tests == 'true'
+    if: needs.controller.outputs.trigger_tests == 'true' || needs.controller.outputs.trigger_release == 'true'
     uses: ./.github/workflows/full-test-automation.yml
     with:
       pkg_name: ${{ needs.controller.outputs.pkg_name }}
@@ -183,7 +246,25 @@ jobs:
       activate_code_coverage: ${{ needs.controller.outputs.activate_code_coverage }}
       build_type: ${{ needs.controller.outputs.build_type }}
 
-  # Release is not called here: it is standalone so it can hold write permissions
+  # Release uses the same set as the main-protection required checks; optional docs/cross/on-board do not block it.
+  release:
+    name: Release
+    needs: [controller, project-gates, build, tests, security]
+    if: |
+      always() &&
+      github.event_name == 'push' &&
+      needs.controller.result == 'success' &&
+      needs.controller.outputs.trigger_release == 'true' &&
+      needs.project-gates.result == 'success' &&
+      needs.build.result == 'success' &&
+      needs.tests.result == 'success' &&
+      needs.security.result == 'success'
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    uses: ./.github/workflows/semver-release.yml
+    secrets: inherit
 
   docs:
     name: Documentation
@@ -194,8 +275,12 @@ jobs:
   security:
     name: Security Scan
     needs: controller
-    if: needs.controller.outputs.trigger_security == 'true'
+    if: needs.controller.outputs.trigger_security == 'true' || needs.controller.outputs.trigger_release == 'true'
+    permissions:
+      contents: read
+      statuses: write
     uses: ./.github/workflows/security-linters.yml
+    secrets: inherit
     with:
       validate_all_codebase: ${{ github.event_name == 'push' && 'true' || 'false' }}
 
@@ -206,4 +291,15 @@ jobs:
     uses: ./.github/workflows/cross-compile.yml
     with:
       pkg_name: ${{ needs.controller.outputs.pkg_name }}
+
+  on-board:
+    name: On-board Matrix
+    needs: controller
+    # trigger_on_board already requires a push carrying :fire: and on_board=true; only main reaches the orchestrator, so no downstream fork is needed.
+    if: needs.controller.outputs.trigger_on_board == 'true'
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/hetai-package-matrix.yml
+    secrets: inherit
 

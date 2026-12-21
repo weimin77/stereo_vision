@@ -1,6 +1,6 @@
 ---
 name: het-release
-description: 'Release & versioning for the fcpp template (semantic-release + Conventional Commits). Use when: users ask to release / publish / bump version / changelog. 发布/发版：semantic-release 自动发版，版本号由提交前缀驱动。'
+description: 'Release & versioning for this template (semantic-release + Conventional Commits). Use when: users ask to release / publish / bump version / changelog. 发布/发版：semantic-release 自动发版，版本号由提交前缀驱动。'
 license: Apache-2.0
 argument-hint: "Target version / notes (optional) / 目标版本/说明（可选）"
 user-invocable: true
@@ -27,6 +27,8 @@ user-invocable: true
 4. `build_type` is at the project default (`Debug`) —— see Fool-proofing. 见下“防呆”。
 
 ## 3-Step Checklist（三步操作清单）
+
+> In `ci-orchestrator.yml`, `Release` is a job that waits for `Build`, `Tests` and `Security Scan`; a release push forces those three even when their emojis are absent. 发版 job 会等 build/tests/security 全绿，发布推送会自动强制这三项。
 
 1. Confirm the pre-flight gate above. 确认前置门。
 2. Land the work with proper prefixes（用规范前缀落地改动）:

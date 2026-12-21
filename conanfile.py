@@ -129,10 +129,7 @@ class PackageRecipe(ConanFile):
     conandata, meta, headers, sources, license_full_text , importable_modules = [None for _ in range(6)]
 
     def init(self):
-        """
-        ps1: Get-Content "build" | Invoke-Expression
-        bash: bash ./build
-        """
+        """Parse conandata, metadata and license, then derive the package metadata used by the generators."""
         conandata_path = Path(self.recipe_folder) / "conandata.yml"
         metadata_path = Path(self.recipe_folder) / METADATA_FILENAME
         license_path = Path(self.recipe_folder) / "LICENSE"
@@ -353,7 +350,6 @@ class PackageRecipe(ConanFile):
         # two variants must not share a package id. Without this, a consumer narrows the run with
         # `-c user.het:run_tests=False` and still resolves the instrumented binary from cache.
         self.info.conf.define("user.het:run_tests", self._coverage_enabled())
-
 
     def build(self):
         cmake = CMake(self)

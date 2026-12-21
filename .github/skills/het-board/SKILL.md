@@ -1,6 +1,6 @@
 ---
 name: het-board
-description: 'Cross-compilation & on-board verification (Cortex-M baremetal / Cortex-A Linux) for the fcpp template. Use when: board / cross-compile / baremetal / cortex-m / flash / benchmark on target. 上板/交叉编译/裸机：编译到目标板并跑基准验证。'
+description: 'Cross-compilation & on-board verification (Cortex-M baremetal / Cortex-A Linux) for this template. Use when: board / cross-compile / baremetal / cortex-m / flash / benchmark on target. 上板/交叉编译/裸机：编译到目标板并跑基准验证。'
 license: Apache-2.0
 argument-hint: "Board / target (optional) / 板卡/目标（可选）"
 user-invocable: true
@@ -8,7 +8,7 @@ user-invocable: true
 
 # S5 · het-board — Cross-Compile & On-Board Verification（交叉编译 / 上板验证）
 
-> Facts: `.github/skills/_shared/metadata-contract.md`、`benchmark/README.md`、`.hetai/build-matrix.yml`。
+> Facts: `.github/skills/_shared/metadata-contract.md`、`benchmark/README.md`、`.github/misc/supportable-board-matrix.yml`。
 
 ## Mental Model（心智模型）
 
@@ -48,8 +48,14 @@ Results saved to `benchmark/results/<mcu>.json`.
   Conan** using a generated profile (README's `conan create . -pr:h=<profile> -tf=` flow) for aarch64
   cortex-a53 and cortex-m4 baremetal, then reports the packaged archives' Class/Machine.
   在线冒烟：走 conan profile 真正编译库本身，只验产物架构，不需要板子，不碰 `:fire:`。
-- Commit `feat(:fire:): ...` (or `🔥`) → `hetai-package-matrix` cross-builds + transfers to board. 触发交叉编译打包 + 板卡传输。
-- Needs a **self-hosted runner** + hetai platform scripts (not GitHub-hosted). 需要自托管 runner + hetai 平台。
+- Commit `ci(:fire:): ...` on `main` → `ci-orchestrator` sees `workflow_triggers.on_board`
+  and calls `hetai-package-matrix`, which resolves `on_board_validation` against the hardware-verified
+  gold standard. Board models, ABIs and routes come from the platform catalog, never from this repo.
+  上板入口只有一个：`:fire:` + `on_board`，由 orchestrator 裁决。
+- Manual diagnostics: `workflow_dispatch` with `build_mode=selection|all|ids` (default `selection`; never a second switch).
+  诊断入口：dispatch 的 `selection` / `all` / `ids`，不是第二套开关。
+- Needs a **self-hosted runner** + hetai platform scripts (not GitHub-hosted).
+  需要自托管 runner + hetai 平台。
 
 ## Self-Help When Red（失败自救）
 

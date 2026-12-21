@@ -10,7 +10,7 @@
 
 ```
 benchmark/
-├── bench_entry.c              ← 【算法工程师编辑】用例注册入口（MCU/Linux 共用）
+├── bench_entry.cpp            ← 【算法工程师编辑】用例注册入口（MCU/Linux 共用）
 ├── algo_module.ld.in          ← Linker Script 模板（仅裸机，自动填充地址）
 ├── CMakeLists.txt             ← 双目标编译脚本（baremetal / Linux 自动分支）
 ├── conanfile.py               ← Conan 包配方（不需要修改）
@@ -19,11 +19,11 @@ benchmark/
 │   ├── het_bench_core.h       ← Benchmark ABI（HostInterface、Case、Manifest）
 │   └── het_bench_core.c       ← 运行时（计时、输出、用例调度）—— MCU/Linux 共用
 ├── platform/
-│   ├── bench_config.json          ← 【每块板卡配置一次】Cortex-M 硬件参数
-│   └── bench_config_linux.json    ← 【参考模板】Cortex-A Linux 硬件参数示例
+│   ├── bench_config.json          ← 【模板维护】Cortex-M 硬件参数
+│   └── bench_config_linux.json    ← 【模板维护】Cortex-A Linux 硬件参数示例
 ├── port/
 │   └── linux/
-│       └── bench_main_linux.c ← 【A 核唯一新增 .c】main() + clock_gettime + printf
+│       └── bench_main_linux.cpp ← 【A 核唯一新增 .cpp】main() + clock_gettime + printf
 ├── profiles/                  ← 自动生成的 Conan profile（勿手动编辑，每次构建覆盖）
 └── script/
     ├── run_bench.py           ← 核心自动化脚本（生成 profile、构建、部署）
@@ -37,12 +37,12 @@ benchmark/
 | 项目 | Cortex-M（裸机） | Cortex-A（Linux） |
 |------|-----------------|-------------------|
 | 入口 | Base Firmware 通过函数指针调用 | `main()` 直接调用 |
-| 计时 | SYSTICK（由 Base Firmware 提供） | `clock_gettime(CLOCK_MONOTONIC)` → µs |
+| 计时 | Base Firmware 提供 tick；统一换算为 ns/call | `clock_gettime(CLOCK_MONOTONIC)` → µs；统一换算为 ns/call |
 | 输出 | UART 回调 → 串口捕获 | `printf()` → stdout（ADB/SSH 捕获） |
 | 输出协议 | `BENCHMARK_START / RESULT / BENCHMARK_END` | **完全相同** |
 | 部署 | JLink / OpenOCD / PyOCD 烧录 | `adb push` / `scp` 传输后执行 |
-| 新增端口文件 | 无（Base Firmware 已提供） | `port/linux/bench_main_linux.c` |
-| `bench_entry.c` | 共用，无需修改 | 共用，无需修改 |
+| 新增端口文件 | 无（Base Firmware 已提供） | `port/linux/bench_main_linux.cpp` |
+| `bench_entry.cpp` | 共用，无需修改 | 共用，无需修改 |
 | `het_bench_core.c` | 共用，无需修改 | 共用，无需修改 |
 
 ---
@@ -70,13 +70,18 @@ source /path/to/.venv/bin/activate
 
 ---
 
-### Step 1：配置板卡参数（每块新板配置一次）
+### Step 1：选择板卡配置
 
-根据目标平台选择对应的配置：
+`platform/` 下的板卡配置由模板维护者维护，派生项目不要修改。直接选择与目标板匹配的配置，用 `--config` 传入：
+
+```bash
+cd benchmark
+python3 script/run_bench.py --config platform/bench_config_stm32f767.json --no-flash
+```
 
 #### Cortex-M / 裸机
 
-编辑 `bench_config.json`：
+现有 Cortex-M 配置的字段说明（示例：`platform/bench_config_stm32f767.json`）：
 
 ```json
 {
@@ -105,11 +110,7 @@ source /path/to/.venv/bin/activate
 
 #### Cortex-A / Linux
 
-复制示例文件后编辑：
-
-```bash
-cp bench_config_linux.json bench_config.json
-```
+现有 Linux 配置字段说明（示例：`platform/bench_config_linux.json`）：
 
 ```json
 {
@@ -136,13 +137,13 @@ cp bench_config_linux.json bench_config.json
 | `remote_path` | 目标设备上的路径 | `/data/local/tmp/benchmark` |
 | `ssh_host` | SSH 目标地址（ssh 模式） | `root@192.168.1.100` |
 
-> **多板管理**：不同板卡创建不同 `*.json` 文件（如 `board_m0.json`、`board_a7.json`），用 `--config` 参数切换。
+> **多板管理**：不同板卡使用不同配置文件，用 `--config` 切换。目标板没有对应配置时，把最接近的配置复制到项目自有目录（如 `benchmark/configs/bench_config_myboard.json`）再编辑；不要修改 `platform/`。
 
 ---
 
 ### Step 2：编写算法测试用例（MCU / Linux 完全一致）
 
-编辑 `bench_entry.c`，**只修改 USER ZONE 内的内容**：
+编辑 `bench_entry.cpp`，**只修改 USER ZONE 内的内容**：
 
 ```c
 /* ============================================================
@@ -208,7 +209,7 @@ Output: build/Release/benchmark.bin
 [INFO] --no-flash specified, skipping download step.
 ```
 
-**Cortex-A Linux 预期输出（bench_config.json 已设 target_os=Linux）：**
+**Cortex-A Linux 预期输出（所用配置已设 target_os=Linux）：**
 
 ```
 [INFO] Profile generated: profiles/cortex-a7.profile
@@ -301,7 +302,10 @@ minicom -D /dev/ttyUSB0 -b 115200
 ```
 BENCHMARK_START
 MODULE|MyAlgo-v2.1|cases=2
+UNIT|ns_per_call
+REPEAT|fir_n256|12800
 RESULT|fir_n256|18432
+REPEAT|fft_n256|4096
 RESULT|fft_n256|47120
 BENCHMARK_END
 ```
@@ -310,11 +314,32 @@ BENCHMARK_END
 |--------|------|
 | `BENCHMARK_START` | Benchmark 开始标记 |
 | `MODULE\|<名称>\|cases=<N>` | 模块信息 |
-| `RESULT\|<用例名>\|<Tick 数>` | 单用例结果（repeat 次重复的总计时） |
+| `UNIT\|ns_per_call` | 所有 `RESULT` 的统一单位：每次用例调用的纳秒平均值 |
+| `REPEAT\|<用例名>\|<N>` | 自动标定后实际执行的重复次数 |
+| `RESULT\|<用例名>\|<ns/call>` | 机器可读标准性能值，已按实际 tick 频率和重复次数归一化 |
 | `CASE_ERROR\|<用例名> [N/M]` | 用例返回 0（失败），N 为失败时的迭代号 |
 | `BENCHMARK_END` | Benchmark 结束标记 |
 
-> Cortex-M 的 Tick 单位由 Base Firmware 的 `getTicks()` 决定；Cortex-A Linux 的 Tick 单位为 **µs**（`clock_gettime` 精度）。
+> Base Firmware 仍可提供 ms、µs 或 CPU-cycle tick。`run_bench.py` 将目标 tick
+> 频率传给 benchmark core，以约 100 ms 测量窗口自动倍增 `REPEAT`；低分辨率
+> tick 至少累计 100 个原始 tick。最终统一输出 **ns/call**。因此串口启动 banner
+> 中出现的芯片型号或旧 `Unit (ms/us)` 文案只属于 Base Firmware，不应作为报告单位。
+> `benchmark-report.md` 将整数 `ns/call` 精确换算为 **ms/call**，并在独立板块中
+> 同时展示标准化 log 与换算公式。
+
+当前 HETAI 裸机目标的已验证换算基准：
+
+| target | Base Firmware tick | `benchmark_tick_hz` |
+| --- | --- | ---: |
+| baremetal-cortex-m0 | 64 MHz expanded cycle counter | 64000000 |
+| baremetal-cortex-m3 | 1 ms | 1000 |
+| baremetal-cortex-m4 | 1 µs | 1000000 |
+| baremetal-cortex-m7 | 1 ms | 1000 |
+| baremetal-cortex-m23 | 1 µs | 1000000 |
+| baremetal-cortex-m33 | 1 ms | 1000 |
+
+单板 Base Firmware 升级后，应在对应 `bench_config_ci_*.json` 中通过
+`benchmark_tick_hz` 覆盖上表默认值。
 
 ---
 
@@ -508,30 +533,30 @@ adb devices                # 验证设备连接
 
 ```mermaid
 flowchart TD
-    E[算法工程师\n编辑 bench_entry.c\n注册用例表] --> CM
+    E[算法工程师\n编辑 bench_entry.cpp\n注册用例表] --> CM
     E --> LA
 
     subgraph CM["Cortex-M 路径（裸机）"]
         direction TB
-        CM1[bench_config.json\ntarget_mcu / flash地址 / jlink_device] --> CM2
+        CM1[所选 *.json\ntarget_mcu / flash地址 / jlink_device] --> CM2
         CM2[run_bench.py\n生成 baremetal profile] --> CM3[Conan build\n-ffreestanding + 链接脚本]
         CM3 --> CM4[benchmark.bin]
         CM4 --> CM5[download.py\nJLink / OpenOCD / PyOCD]
         CM5 --> CM6[MCU Flash Slot\n0x08030000]
         CM6 --> CM7[Base Firmware\n提供 getTicks + write]
         CM7 --> CM8[bench_module_entry\n通过函数指针调用]
-        CM8 --> OUT[UART 输出\nBENCHMARK_START\nRESULT name ticks\nBENCHMARK_END]
+        CM8 --> OUT[UART 输出\nBENCHMARK_START\nUNIT ns_per_call\nRESULT ns/call\nBENCHMARK_END]
     end
 
     subgraph LA["Cortex-A 路径（Linux）"]
         direction TB
-        LA1[bench_config.json\ntarget_os=Linux / target_cpu / deploy_tool] --> LA2
+        LA1[所选 *.json\ntarget_os=Linux / target_cpu / deploy_tool] --> LA2
         LA2[run_bench.py\n生成 Linux profile] --> LA3[Conan build\n标准可执行文件]
         LA3 --> LA4[benchmark ELF]
         LA4 --> LA5[download.py\nadb push / scp]
-        LA5 --> LA6[设备执行\nbench_main_linux.c main]
+        LA5 --> LA6[设备执行\nbench_main_linux.cpp main]
         LA6 --> LA7[clock_gettime getTicks\nprintf write]
-        LA7 --> OUT2[stdout 输出\nBENCHMARK_START\nRESULT name µs\nBENCHMARK_END]
+        LA7 --> OUT2[stdout 输出\nBENCHMARK_START\nUNIT ns_per_call\nRESULT ns/call\nBENCHMARK_END]
     end
 
     OUT  --> CI[CI 解析器\n相同协议，无需区分平台]
@@ -547,14 +572,14 @@ typedef struct {
 } HostInterface;
 ```
 
-`bench_entry.c` / `het_bench_core.c` 只依赖 `HostInterface`，对平台完全透明。
+`bench_entry.cpp` / `het_bench_core.c` 只依赖 `HostInterface`，对平台完全透明。
 
 ---
 
 ## 常见问题
 
 **Q: 编译报 `arm-toolchain/X.Y.relZ not found`**  
-A: 检查 `bench_config.json` 的 `toolchain_package_version`，确保与本地 Conan 缓存版本一致。可用 `ls ~/.conan2/p/ | grep arm-t` 查看。
+A: 检查所用配置文件的 `toolchain_package_version`，确保与本地 Conan 缓存版本一致。可用 `ls ~/.conan2/p/ | grep arm-t` 查看。
 
 **Q: Cortex-M 烧录后无 UART 输出**  
 A: 确认：① binary 烧到了正确的 Flash 地址；② Base Firmware 的 `bench_host` 指向了对应 Slot；③ 串口波特率正确。
@@ -562,11 +587,14 @@ A: 确认：① binary 烧到了正确的 Flash 地址；② Base Firmware 的 `
 **Q: ADB 部署后设备无输出**  
 A: 确认 `adb devices` 可以看到设备，且 `remote_path` 所在目录有执行权限（`adb shell chmod +x /data/local/tmp/benchmark`）。
 
-**Q: Linux 和 MCU 的 RESULT tick 数量级不同**  
-A: 正常现象——MCU 的 Tick 是 Base Firmware 定义的计数单位（如 CPU cycle）；Linux 的 Tick 是 µs。两者不能直接比较绝对值，但可以比较同平台不同版本的相对变化。
+**Q: Linux 和 MCU 的报告还有不同单位吗？**
+
+A: 不应再有。原始协议统一输出整数 `ns/call`，`benchmark-report.md` 统一
+换算为 `ms/call`。若报告单位不一致，应检查 `UNIT|ns_per_call`、
+`REPEAT|...` 和报告中的 `canonical_unit: ms/call`。
 
 **Q: `CASE_ERROR` 出现在输出中**  
-A: 用例 wrapper 函数返回了 `0`。检查 `bench_entry.c` 中对应函数的返回值（应返回 `1` 表示通过）。
+A: 用例 wrapper 函数返回了 `0`。检查 `bench_entry.cpp` 中对应函数的返回值（应返回 `1` 表示通过）。
 
 **Q: Cortex-M Flash / RAM 不够**  
 A: 修改 `algo_module.ld.in` 中的 `LENGTH`（默认 Flash 64K，RAM 32K），确保地址范围不与 Base Firmware 重叠。

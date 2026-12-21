@@ -1,0 +1,14 @@
+--- a/.github/workflows/security-linters.yml
++++ b/.github/workflows/security-linters.yml
+@@ -37,7 +37,10 @@
+           DEPS=$(python3 - <<'PY'
+           import yaml
+           reqs = yaml.safe_load(open('conandata.yml'))['requirements']
+-          mapping = {'zlib': 'zlib1g-dev', 'pcre2': 'libpcre2-dev', 'eigen': 'libeigen3-dev'}
++          # opencv: the distro headers are older than the Conan one, but clang-tidy only needs
++          # declarations; the modules used here (core/imgproc/imgcodecs/calib3d) exist in both.
++          mapping = {'zlib': 'zlib1g-dev', 'pcre2': 'libpcre2-dev', 'eigen': 'libeigen3-dev',
++                     'opencv': 'libopencv-dev'}
+           pkgs = {mapping[r.split('/')[0]] for r in reqs if r.split('/')[0] in mapping}
+           print(' '.join(sorted(pkgs)))
+           PY

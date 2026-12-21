@@ -1,6 +1,6 @@
 ---
 name: het-quality
-description: 'Quality & security gates for the fcpp template (native clang-format/clang-tidy/include-guard/gitleaks gates + a blocking MegaLinter SAST layer). Use when: code fails format/tidy/guard check/security scan, or quality CI is red. 质量/安全门禁：原生 gate 必过（WarningsAsErrors），MegaLinter SAST 同样拦提交。'
+description: 'Quality & security gates for this template (native clang-format/clang-tidy/include-guard/gitleaks gates + a blocking MegaLinter SAST layer). Use when: code fails format/tidy/guard check/security scan, or quality CI is red. 质量/安全门禁：原生 gate 必过（WarningsAsErrors），MegaLinter SAST 同样拦提交。'
 license: Apache-2.0
 argument-hint: "Scope (optional) / 检查范围（可选）"
 user-invocable: true
@@ -23,7 +23,7 @@ user-invocable: true
    python3 .github/misc/gates.py tidy     # clang-tidy (WarningsAsErrors, standards from metadata.json)
    python3 .github/misc/gates.py guard    # forbidden #include directives (rules: .github/misc/.include-guard.txt)
    # SAST — mirrors CI `megalinter` job (also blocking); requires Docker/Podman + Node
-   # version pinned to v8.8.0 (same as the pinned CI action) so results match CI
+   # version pinned to v10.2.0 (same as the runner pin) so results match CI
    bash .github/misc/run-megalinter.sh   # or: npm run lint:megalinter  (--fix to auto-fix)
    ```
    > Shell note: only the `bash` line is POSIX; `python3 .github/misc/gates.py` is cross-platform. On Windows

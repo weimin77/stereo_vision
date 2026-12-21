@@ -1,0 +1,53 @@
+{
+  "tolerated_budget": 8,
+  "tolerated": [
+    {
+      "path": "CMakeLists.txt",
+      "patch": ".github/project/patches/cmake-stdcxxfs.patch",
+      "why": "RV1106 toolchain is gcc 8; std::filesystem needs libstdc++fs on GCC < 9 and the shared interface target must carry it.",
+      "exit": "Remove when the pinned template links stdc++fs for GCC < 9 or RV1106 moves to GCC >= 9."
+    },
+    {
+      "path": "conanfile.py",
+      "patch": ".github/project/patches/conanfile-project-options.patch",
+      "why": "OpenCV options are pinned to the modules stereo_vision uses, api/* is only exported when present, coverage is folded into the package id, and GCC < 9 consumers link stdc++fs.",
+      "exit": "Remove each hunk once the pinned template provides project dependency options, optional api export, and the GCC < 9/run_tests fixes."
+    },
+    {
+      "path": "test_package/CMakeLists.txt",
+      "patch": ".github/project/patches/test-package-cmake-example.patch",
+      "why": "test_package/main.cpp is the stereo example program, not a GTest binary; gtest_discover_tests would execute it at build time and swallow its output.",
+      "exit": "Remove when the pinned template supports a non-GTest example target."
+    },
+    {
+      "path": "test_package/conanfile.py",
+      "patch": ".github/project/patches/test-package-conanfile-example.patch",
+      "why": "The stereo example output is captured, prefixed with [example] and archived to test/export/ExampleResult.log; OpenCV options must match the package recipe package id.",
+      "exit": "Remove when the pinned template supports example stdout capture and project dependency option forwarding."
+    },
+    {
+      "path": ".github/workflows/security-linters.yml",
+      "patch": ".github/project/patches/security-linters-opencv.patch",
+      "why": "clang-tidy needs OpenCV declarations from the distribution (libopencv-dev) because stereo_vision depends on OpenCV.",
+      "exit": "Remove when the pinned template lets projects declare extra apt packages for the clang-tidy leg."
+    },
+    {
+      "path": ".github/workflows/full-test-automation.yml",
+      "patch": ".github/project/patches/full-test-example-log.patch",
+      "why": "The stereo example writes ExampleResult.log; CI must upload it next to TestResult.log.",
+      "exit": "Remove when the pinned template uploads every file under test/export/."
+    },
+    {
+      "path": ".vscode/tasks.json",
+      "patch": ".github/project/patches/vscode-codex-tasks.patch",
+      "why": "Project-local Codex planning tasks and their inputs are kept in the shared VS Code task list.",
+      "exit": "Remove if these tasks move to a separate workspace-local file."
+    },
+    {
+      "path": ".github/misc/scaffold_check.py",
+      "patch": ".github/project/patches/scaffold-check-tolerated.patch",
+      "why": "fcpp v0.3.11 compare_tree flags declared tolerated paths as drift; filter tolerated paths before reporting.",
+      "exit": "Remove when the pinned template filters tolerated paths in compare_tree."
+    }
+  ]
+}

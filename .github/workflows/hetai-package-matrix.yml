@@ -1,37 +1,28 @@
 name: hetai-package-matrix
 
+# Called by ci-orchestrator.yml once on_board and the :fire: gitmoji are resolved; workflow_dispatch is a diagnostic path, not a second switch.
 on:
+  workflow_call:
   workflow_dispatch:
     inputs:
       build_mode:
-        description: Build target selection mode
+        description: Diagnostic selection mode
         required: true
-        default: default
+        default: selection
         type: choice
         options:
-          - default
+          - selection
           - all
-          - selected
-      selected_targets_json:
-        description: JSON array for selected mode, e.g. ["linux-armv7"] or [{"id":"linux-armv7"}]
+          - ids
+      selected_ids:
+        description: Comma-separated target ids for build_mode=ids
         required: false
-        default: "[]"
+        default: ""
         type: string
-  push:
-    branches: [main, fcpp-dev]
-    paths:
-      - ".github/workflows/hetai-package-matrix.yml"
-      - ".hetai/build-matrix.yml"
-      - "CMakeLists.txt"
-      - "LICENSE"
-      - "conanfile.py"
-      - "conandata.yml"
-      - "metadata.json"
-      - "src/**"
-      - "include/**"
-      - "test_package/**"
-      - "benchmark/**"
 
+permissions:
+  contents: read
+  actions: write
 env:
   HETAI_PLAN_ROOT: /home/fcpp/WorkProject/Plan
   BUILD_REGISTRY_API_URL: ${{ vars.BUILD_REGISTRY_API_URL }}
@@ -40,45 +31,59 @@ env:
 
 jobs:
   prepare:
-    if: |
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'push' && (
-        contains(github.event.head_commit.message, ':fire:') ||
-        contains(github.event.head_commit.message, '🔥')
-      ))
     runs-on: [self-hosted, Linux, X64, hetai, docker]
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
       - uses: actions/checkout@v5
 
-      - name: Resolve build mode
-        id: mode
+      - name: Resolve the on-board selection
+        id: selection
         env:
-          INPUT_BUILD_MODE: ${{ github.event.inputs.build_mode }}
-          INPUT_SELECTED_TARGETS_JSON: ${{ github.event.inputs.selected_targets_json }}
+          BUILD_MODE: ${{ github.event.inputs.build_mode }}
+          SELECTED_IDS: ${{ github.event.inputs.selected_ids }}
         run: |
           set -euo pipefail
-          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
-            {
-              echo "mode=${INPUT_BUILD_MODE}"
-              echo "selected_targets_json<<__JSON__"
-              echo "${INPUT_SELECTED_TARGETS_JSON:-[]}"
-              echo "__JSON__"
-            } >> "$GITHUB_OUTPUT"
-          else
-            echo "mode=default" >> "$GITHUB_OUTPUT"
-            echo 'selected_targets_json=[]' >> "$GITHUB_OUTPUT"
-          fi
+          mode="${BUILD_MODE:-selection}"
+          args=(
+            --metadata metadata.json
+            --supportable .github/misc/supportable-board-matrix.yml
+            --out "$RUNNER_TEMP/tmp-build-matrix.yml"
+            --report "$RUNNER_TEMP/on-board-resolution.json"
+            --annotations
+          )
+          case "$mode" in
+            selection) args+=(--mode selection) ;;
+            all)       args+=(--mode all) ;;
+            ids)       args+=(--mode ids --ids "$SELECTED_IDS") ;;
+            *) echo "ERROR: unsupported diagnostic build_mode $mode" >&2; exit 1 ;;
+          esac
+          python3 .github/misc/on_board_analyzer.py "${args[@]}"
+
+      - name: Print the selected targets
+        run: |
+          set -euo pipefail
+          echo "on-board selected targets:"
+          jq -r '.selected_targets[] | "  - " + .' "$RUNNER_TEMP/on-board-resolution.json"
+
+      - name: Upload the derived matrix
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: on-board-selection
+          path: |
+            ${{ runner.temp }}/tmp-build-matrix.yml
+            ${{ runner.temp }}/on-board-resolution.json
+          retention-days: 30
 
       - name: Expand matrix config
         id: matrix
         run: |
           set -euo pipefail
           python3 "$HETAI_PLAN_ROOT/templates/ci/expand_build_matrix.py" \
-            .hetai/build-matrix.yml \
-            --mode "${{ steps.mode.outputs.mode }}" \
-            --selected-targets-json '${{ steps.mode.outputs.selected_targets_json }}' \
+            "$RUNNER_TEMP/tmp-build-matrix.yml" \
+            --mode all \
+            --target-catalog "$HETAI_PLAN_ROOT/ops/board/contracts/board_ci_target_catalog.json" \
             --format github-output >> "$GITHUB_OUTPUT"
 
   build:
@@ -107,25 +112,43 @@ jobs:
             --build-kind '${{ matrix.build_kind }}' \
             --os-name '${{ matrix.os_name }}' \
             --arch '${{ matrix.arch }}' \
+            --target-cpu '${{ matrix.benchmark_target_cpu }}' \
+            --float-abi '${{ matrix.benchmark_float_abi }}' \
+            --fpu '${{ matrix.benchmark_fpu }}' \
+            --target-key '${{ matrix.target_key }}' \
             --toolchain-version '${{ matrix.toolchain_version }}' \
+            --toolchain-package '${{ matrix.benchmark_toolchain_package }}' \
+            --toolchain-family '${{ matrix.toolchain_family }}' \
+            --toolchain-availability '${{ matrix.toolchain_availability }}' \
+            --toolchain-compiler-version '${{ matrix.benchmark_compiler_version }}' \
+            --target-catalog-schema-version '${{ matrix.target_catalog_schema_version }}' \
             --recipe-subdir '${{ matrix.recipe_subdir }}'
 
       - name: Build benchmark bundle
-        if: ${{ success() && matrix.target_key == 'linux-armv7' && matrix.toolchain_version == '11.3.rel1' }}
+        if: ${{ success() && matrix.benchmark_enabled }}
         env:
           BOARD_CI_CONFIG: ${{ vars.BOARD_CI_CONFIG }}
           CONAN_USER: ${{ secrets.CONAN_USER }}
           CONAN_PASS: ${{ secrets.CONAN_PASS }}
-          BENCHMARK_CI_TARGET_KEYS: ${{ vars.BENCHMARK_CI_TARGET_KEYS }}
-          BENCHMARK_CI_TOOLCHAIN_VERSIONS: ${{ vars.BENCHMARK_CI_TOOLCHAIN_VERSIONS }}
-          BENCHMARK_TARGET_CPU: ${{ vars.BENCHMARK_TARGET_CPU }}
-          BENCHMARK_FLOAT_ABI: ${{ vars.BENCHMARK_FLOAT_ABI }}
-          BENCHMARK_FPU: ${{ vars.BENCHMARK_FPU }}
-          BENCHMARK_EXTRA_CFLAGS: ${{ vars.BENCHMARK_EXTRA_CFLAGS }}
-          BENCHMARK_CONFIG_REL: ${{ vars.BENCHMARK_CONFIG_REL }}
-          BENCHMARK_REMOTE_PATH: ${{ vars.BENCHMARK_REMOTE_PATH }}
-          BENCHMARK_DEPLOY_TOOL: ${{ vars.BENCHMARK_DEPLOY_TOOL }}
-          BENCHMARK_SSH_HOST: ${{ vars.BENCHMARK_SSH_HOST }}
+          BENCHMARK_CI_TARGET_KEYS: ${{ matrix.target_key }}
+          BENCHMARK_CI_TOOLCHAIN_VERSIONS: ${{ matrix.toolchain_version }}
+          BENCHMARK_TARGET_OS: ${{ matrix.benchmark_target_os }}
+          BENCHMARK_TARGET_CPU: ${{ matrix.benchmark_target_cpu }}
+          BENCHMARK_TARGET_ABI: ${{ matrix.benchmark_target_abi }}
+          BENCHMARK_PROFILE_ARCH: ${{ matrix.benchmark_profile_arch }}
+          BENCHMARK_ARTIFACT_KIND: ${{ matrix.benchmark_artifact_kind }}
+          BENCHMARK_TOOLCHAIN_PACKAGE: ${{ matrix.benchmark_toolchain_package }}
+          BENCHMARK_COMPILER_VERSION: ${{ matrix.benchmark_compiler_version }}
+          BENCHMARK_FLOAT_ABI: ${{ matrix.benchmark_float_abi }}
+          BENCHMARK_FPU: ${{ matrix.benchmark_fpu }}
+          BENCHMARK_EXTRA_CFLAGS: ${{ matrix.benchmark_extra_cflags }}
+          BENCHMARK_CONFIG_REL: ${{ matrix.benchmark_config_rel }}
+          BENCHMARK_REMOTE_PATH: ${{ matrix.benchmark_remote_path }}
+          BENCHMARK_DEPLOY_TOOL: ${{ matrix.benchmark_deploy_tool }}
+          BENCHMARK_SSH_HOST: ${{ matrix.benchmark_ssh_host }}
+          BENCHMARK_EXECUTION_ROUTE: ${{ matrix.benchmark_execution_route }}
+          BENCHMARK_ROUTE_ID: ${{ matrix.benchmark_route_id }}
+          BENCHMARK_ROUTE_NOTE: ${{ matrix.benchmark_route_note }}
         run: |
           set -euo pipefail
           bash "$HETAI_PLAN_ROOT/ops/board/build_benchmark_artifacts.sh" \
@@ -135,7 +158,10 @@ jobs:
             --toolchain-version '${{ matrix.toolchain_version }}'
 
       - name: Prepare board transfer password helper
-        if: ${{ success() }}
+        if: >-
+          success() &&
+          github.ref == 'refs/heads/main' &&
+          vars.BOARD_TRANSFER_ENABLED == '1'
         env:
           BOARD_TRANSFER_SSH_PASSWORD: ${{ secrets.BOARD_TRANSFER_SSH_PASSWORD }}
         run: |
@@ -154,7 +180,10 @@ jobs:
           echo "${tmp_dir}/root/usr/bin" >> "$GITHUB_PATH"
 
       - name: Transfer build bundle to benchmark debug server
-        if: ${{ success() }}
+        if: >-
+          success() &&
+          github.ref == 'refs/heads/main' &&
+          vars.BOARD_TRANSFER_ENABLED == '1'
         env:
           BOARD_CI_CONFIG: ${{ vars.BOARD_CI_CONFIG }}
           BOARD_TRANSFER_ENABLED: ${{ vars.BOARD_TRANSFER_ENABLED }}
@@ -163,6 +192,7 @@ jobs:
           BOARD_TRANSFER_BASE_DIR: ${{ vars.BOARD_TRANSFER_BASE_DIR }}
           BOARD_TRANSFER_PORT: ${{ vars.BOARD_TRANSFER_PORT }}
           BOARD_TRANSFER_STRICT_HOST_KEY_CHECKING: ${{ vars.BOARD_TRANSFER_STRICT_HOST_KEY_CHECKING }}
+          BOARD_TRANSFER_QUEUE_INDEX_ENABLED: ${{ vars.BOARD_TRANSFER_QUEUE_INDEX_ENABLED }}
           BOARD_TRANSFER_SSH_KEY: ${{ secrets.BOARD_TRANSFER_SSH_KEY }}
           BOARD_TRANSFER_SSH_PASSWORD: ${{ secrets.BOARD_TRANSFER_SSH_PASSWORD }}
           BOARD_TRANSFER_KNOWN_HOSTS: ${{ secrets.BOARD_TRANSFER_KNOWN_HOSTS }}
@@ -171,6 +201,7 @@ jobs:
           bash "$HETAI_PLAN_ROOT/ops/board/transfer_build_artifacts.sh" \
             --phase build \
             --run-id "$GITHUB_RUN_ID" \
+            --run-key "$HETAI_RUN_KEY" \
             --repo "$GITHUB_REPOSITORY" \
             --target-key '${{ matrix.target_key }}' \
             --toolchain-version '${{ matrix.toolchain_version }}' \
@@ -189,6 +220,11 @@ jobs:
             /opt/hetai/build-runs/${{ env.HETAI_RUN_KEY }}/${{ github.repository }}/${{ matrix.target_key }}-${{ matrix.toolchain_version }}/artifacts/cache-snapshot-info.json
             /opt/hetai/build-runs/${{ env.HETAI_RUN_KEY }}/${{ github.repository }}/${{ matrix.target_key }}-${{ matrix.toolchain_version }}/artifacts/metadata-override.json
             /opt/hetai/build-runs/${{ env.HETAI_RUN_KEY }}/${{ github.repository }}/${{ matrix.target_key }}-${{ matrix.toolchain_version }}/artifacts/benchmark-${{ matrix.target_key }}-${{ matrix.toolchain_version }}
+            /opt/hetai/build-runs/${{ env.HETAI_RUN_KEY }}/${{ github.repository }}/${{ matrix.target_key }}-${{ matrix.toolchain_version }}/artifacts/benchmark-${{ matrix.target_key }}-${{ matrix.toolchain_version }}.elf
+            /opt/hetai/build-runs/${{ env.HETAI_RUN_KEY }}/${{ github.repository }}/${{ matrix.target_key }}-${{ matrix.toolchain_version }}/artifacts/benchmark-${{ matrix.target_key }}-${{ matrix.toolchain_version }}.bin
+            /opt/hetai/build-runs/${{ env.HETAI_RUN_KEY }}/${{ github.repository }}/${{ matrix.target_key }}-${{ matrix.toolchain_version }}/artifacts/benchmark-${{ matrix.target_key }}-${{ matrix.toolchain_version }}.hex
+            /opt/hetai/build-runs/${{ env.HETAI_RUN_KEY }}/${{ github.repository }}/${{ matrix.target_key }}-${{ matrix.toolchain_version }}/artifacts/benchmark-${{ matrix.target_key }}-${{ matrix.toolchain_version }}.elf.bin
+            /opt/hetai/build-runs/${{ env.HETAI_RUN_KEY }}/${{ github.repository }}/${{ matrix.target_key }}-${{ matrix.toolchain_version }}/artifacts/benchmark-${{ matrix.target_key }}-${{ matrix.toolchain_version }}.elf.hex
             /opt/hetai/build-runs/${{ env.HETAI_RUN_KEY }}/${{ github.repository }}/${{ matrix.target_key }}-${{ matrix.toolchain_version }}/artifacts/benchmark-${{ matrix.target_key }}-${{ matrix.toolchain_version }}.map
             /opt/hetai/build-runs/${{ env.HETAI_RUN_KEY }}/${{ github.repository }}/${{ matrix.target_key }}-${{ matrix.toolchain_version }}/artifacts/benchmark-${{ matrix.target_key }}-${{ matrix.toolchain_version }}.dis
             /opt/hetai/build-runs/${{ env.HETAI_RUN_KEY }}/${{ github.repository }}/${{ matrix.target_key }}-${{ matrix.toolchain_version }}/artifacts/benchmark-build.log

@@ -2,6 +2,7 @@
   "name": "stereo_vision",
   "target": "auto",
   "version": "1.0.0",
+  "scaffold": "0.3.11",
   "team": "HeT-FTI",
   "license": "Apache-2.0",
   "description": "Stereo vision pipeline: epipolar rectification, SGBM matching, depth maps and point clouds",
@@ -17,7 +18,7 @@
     "rectification",
     "point-cloud"
   ],
-  "url": "https://github.com/HeT-FTI/fcpp.git",
+  "url": "https://github.com/weimin77/stereo_vision.git",
   "homepage": "https://github.com/HeT-FTI",
   "cmake_version": "4.2.3",
   "build_cppstd": "17",
@@ -88,6 +89,7 @@
     "release": true,
     "docs": true,
     "security_scan": true,
-    "cross_compile": false
+    "cross_compile": false,
+    "on_board": false
   }
 }

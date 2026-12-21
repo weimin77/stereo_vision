@@ -1,0 +1,11 @@
+--- a/.github/misc/scaffold_check.py
++++ b/.github/misc/scaffold_check.py
+@@ -251,6 +251,8 @@
+             print(f"::notice::upstream fetch failed; using scaffold-baseline for v{tag}")
+         patterns = load_patterns(upstream)
+         problems, checked_upstream = compare_tree(upstream, patterns)
++        tolerated = {str(entry.get("path", "")) for entry in read_tolerated()[0]}
++        problems = [problem for problem in problems if problem[0] not in tolerated]
+         problems += check_tolerated(upstream, checked_upstream, workdir)
+         if problems:
+             for relative, lines in problems:

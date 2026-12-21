@@ -1,13 +1,11 @@
-# .mega-linter.yml
-#
-# MegaLinter version is pinned outside this file: the CI action SHA and run-megalinter.sh --release
+# MegaLinter config; version is pinned in run-megalinter.sh (v10.2.0).
 FILTER_REGEX_INCLUDE: "(include|src)/"
 
 ENABLE: "C,CPP"
 DISABLE: "SPELL"
 
 ENABLE_LINTERS:
-  - REPOSITORY_GITLEAKS
+  - REPOSITORY_BETTERLEAKS
   - REPOSITORY_SEMGREP
   - REPOSITORY_CHECKOV
   - REPOSITORY_DEVSKIM
@@ -23,7 +21,7 @@ COPYPASTE_JSCPD_ARGUMENTS:
   - "--pattern"
   - "include/**/*,src/**/*"
 
-REPOSITORY_GITLEAKS_ARGUMENTS:
+REPOSITORY_BETTERLEAKS_ARGUMENTS:
   - "-c"
   - ".github/misc/.gitleaks.toml"
   - "--verbose"
@@ -53,15 +51,15 @@ REPOSITORY_CHECKOV_ARGUMENTS:
 REPOSITORY_DEVSKIM_ARGUMENTS:
   - "--include-globs"
   - "**/include/**,**/src/**"
-  - "--ignore-globs"
-  - "**/test_package/**"
 
 # use the FLAT <LINTER>_CONFIG_FILE key; the nested form is silently ignored
 C_CLANG_FORMAT_CONFIG_FILE: ".github/misc/.clang-format-c"
 CPP_CLANG_FORMAT_CONFIG_FILE: ".github/misc/.clang-format-cpp"
+# cppcheck `exhaustive` removes the `information: analysis limited` diagnostic instead of suppressing a rule; both descriptors run cppcheck.
+C_CPPCHECK_ARGUMENTS: "--check-level=exhaustive"
+CPP_CPPCHECK_ARGUMENTS: "--check-level=exhaustive"
 
-# .h belongs to the C family (see code-conventions.md): the C++ linter must not claim it,
-# or a C header gets the left-aligned C++ style and fails a header-only package
+# `.h` belongs to the C family, so the C++ linter must not claim it and apply the left-aligned C++ style.
 CPP_CLANG_FORMAT_FILTER_REGEX_EXCLUDE: "(^|/)[^/]+\\.h$"
 
 SARIF_REPORTER: true
