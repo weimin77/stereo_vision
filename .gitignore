@@ -55,3 +55,6 @@ mega-linter.log
 /tools/ai/
 
 /tools/
+
+# local Conan cross-compilation profiles (working copy only)
+/profiles/
