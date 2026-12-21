@@ -331,7 +331,6 @@ project-root/
 ├── profiles/                 # Local Conan cross-compilation profiles (git-ignored)
 ├── tools/stereo_cli/         # Local offline CLI and integration tests (git-ignored)
 ├── benchmark/                # Cross-compile & on-board benchmark framework (kept, unused here)
-├── .hetai/                   # legacy hetai matrix config (board CI now uses on_board + gold standard)
 ├── workspace/                # Agentic Coding work products (git-ignored)
 │   └── stereo-migration-plan.md  # Implementation plan and result log
 ├── docs/                     # Documentations root
