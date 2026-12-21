@@ -55,8 +55,8 @@ epipolar rectification, SGBM matching, disparity-to-depth conversion and point c
   writers (ascii or binary) without PCL
 - Interface contract: images enter through `set_input_image()`, results leave through `get_*` and
   `save_*`; `run()` computes and writes nothing
-- Optional RV1106 offline 320×240 configuration and board measurements:
-  [`tools/stereo_cli/README.md`](tools/stereo_cli/README.md#rv1106-的-320240-快速配置)
+- Optional RV1106 offline 320×240 configuration and board measurements: local
+  `tools/stereo_cli/README.md` (git-ignored, not tracked in this repository)
 - `save_disparity_image()` / `save_depth_image()` take `colorize`: the default keeps the measurement
   encoding (1/16 px png, millimetre png, float tif), `true` writes an 8-bit `COLORMAP_TURBO` view
   stretched over the 5th–95th percentile, with invalid pixels black and near warm in both maps
@@ -68,7 +68,7 @@ during Agentic Coding sessions — e.g., implementation plans, test contracts, a
 intermediate artifacts. Keep such working files under `/workspace/` so they never pollute the tracked
 source tree.
 
-The tracked offline command-line consumer is in [`tools/stereo_cli/`](tools/stereo_cli/README.md). It
+The offline command-line consumer is kept locally in the git-ignored `tools/stereo_cli/` directory. It
 wraps `Pipeline` and can be built for the host or cross-compiled for RV1106 Linux.
 
 ## Skills & Agent (any harness)
@@ -163,7 +163,7 @@ as a **soft rule** the emoji also triggers from anywhere in the message:
 > **This project turns `cross_compile` and `on_board` off** (`workflow_triggers.cross_compile=false`,
 > `workflow_triggers.on_board=false`): the library depends on OpenCV, which is not in `baremetal_white_list`,
 > so a baremetal cross-build cannot resolve its dependencies, and board CI is not enabled. The RV1106
-> cross-build uses the local profile in `profiles/rv1106.jinja`.
+> cross-build uses the local, git-ignored profile `profiles/rv1106.jinja`.
 
 ## Crash Course of Build
 
@@ -328,8 +328,8 @@ project-root/
 ├── src/                      # Implementation files
 │   ├── sv_*.cpp              # C++ sources
 │   └── *.ixx/*.cppm          # Auto-generated Module files (in experimental)
-├── profiles/                 # Conan cross-compilation profiles
-├── tools/stereo_cli/         # Tracked offline CLI and integration tests
+├── profiles/                 # Local Conan cross-compilation profiles (git-ignored)
+├── tools/stereo_cli/         # Local offline CLI and integration tests (git-ignored)
 ├── benchmark/                # Cross-compile & on-board benchmark framework (kept, unused here)
 ├── .hetai/                   # legacy hetai matrix config (board CI now uses on_board + gold standard)
 ├── workspace/                # Agentic Coding work products (git-ignored)
@@ -400,8 +400,8 @@ no leg compiles a module interface. Treat the feature as unverified until a leg 
 ## Platforms Support
 
 - **Desktop**: Windows, Linux, macOS — each is a build-and-run CI leg
-- **RV1106 Linux**: manual cross-build and offline board verification are documented in
-  [`tools/stereo_cli/README.md`](tools/stereo_cli/README.md). This is not a CI-tested target.
+- **RV1106 Linux**: manual cross-build and offline board verification are documented in the local,
+  git-ignored `tools/stereo_cli/README.md`. This is not a CI-tested target.
 - **Baremetal MCU**: not supported by this project; the pipeline needs OpenCV `calib3d`/`imgcodecs`.
   The template's cross-compile workflow remains disabled in `metadata.json`.
 
@@ -537,6 +537,8 @@ Colored output is binary PLY of valid points; the ordinary XYZ PCD/PLY options r
 dynamic render is used. With a fixed range the colorized output must be PNG.
 
 ### CLI
+
+The CLI source is kept locally in the git-ignored `tools/stereo_cli/` directory.
 
 ```sh
 stereo_cli ir_left_20261208-161449.png ir_right_20261208-161449.png stereo_config.json \

@@ -15,7 +15,7 @@
 - 算法入口为 [`Pipeline::run()`](src/sv_pipeline.cpp)，输入是左右图像、既有标定和配置，输出为视差图和米制深度图，点云按需构建。
 - 匹配使用 OpenCV `StereoSGBM`，包含左右双向匹配和一致性检查；当前不包含 WLS 和 `binarysgbm`。
 - 项目通过 Conan 管理依赖，当前 OpenCV 版本为 `4.14.0`；常规构建使用 C++17。
-- 既有 RK3562 工作区配置针对 ARMv8 64 位平台，不能直接用于 RV1106。已提供可跟踪的 [RV1106 profile](profiles/rv1106.jinja) 和 [离线 CLI](tools/stereo_cli/README.md)。
+- 既有 RK3562 工作区配置针对 ARMv8 64 位平台，不能直接用于 RV1106。已提供本地（git 忽略）的 RV1106 profile `profiles/rv1106.jinja` 和离线 CLI `tools/stereo_cli/`。
 - 示例数据及配置位于 [`test_package/resources/`](test_package/resources/)，已有场景测试位于 [`oven_dataset_test.cpp`](test_package/test/unit/oven_dataset_test.cpp)。
 
 ### 2.2 开发板与工具链
@@ -163,5 +163,5 @@
 - 两次运行总耗时分别为 10.60 s 和 10.16 s，进程峰值常驻内存均为 23.2 MiB；其中 SGBM 分别耗时约 9.04 s 和 8.94 s。以上是特定板卡、配置和测试时负载下的观察值，不代表实时性能保证。
 - 校正后左右图像及有效掩膜的校验值与宿主机一致；测量图、伪彩色图和 PCD/PLY 共六个输出文件与宿主机逐字节一致。
 - 板端已知平移合成场景得到 20 px 视差、2.5 m 深度，缺失配置返回预期错误。临时板端测试文件已清理；后续经用户授权部署到 `/workspace/stereo-vision`，保留程序、样例、运行日志及输出，未修改板端系统配置。
-- 构建和部署步骤见 [CLI 说明](tools/stereo_cli/README.md)。实际业务图像、目标精度及处理耗时尚需按具体需求验证。
-- 后续新增可选 320×240 无 padding 配置，保留双向一致性检查；20 次板端算法耗时中位数为 541.5 ms、P95 为 1027.0 ms，有效率为 64.3%。优化版经授权部署在 `/workspace/stereo-vision-320`，没有覆盖原部署；完整测试条件与质量取舍见 [CLI 说明](tools/stereo_cli/README.md)。
+- 构建和部署步骤见本地（git 忽略）的 `tools/stereo_cli/README.md`。实际业务图像、目标精度及处理耗时尚需按具体需求验证。
+- 后续新增可选 320×240 无 padding 配置，保留双向一致性检查；20 次板端算法耗时中位数为 541.5 ms、P95 为 1027.0 ms，有效率为 64.3%。优化版经授权部署在 `/workspace/stereo-vision-320`，没有覆盖原部署；完整测试条件与质量取舍见本地（git 忽略）的 `tools/stereo_cli/README.md`。

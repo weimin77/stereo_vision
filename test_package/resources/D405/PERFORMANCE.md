@@ -48,7 +48,7 @@ the depth and disparity images and XYZ PCD/PLY files. Peak RSS covers the CLI pr
 
 Each profile produced identical depth PNG hashes across its three board runs. Host
 and board validity masks matched. Five `accuracy` pixels differed by 1 mm after PNG
-rounding. See the [CLI instructions](../../../tools/stereo_cli/README.md) to reproduce
+rounding. See the local, git-ignored `tools/stereo_cli/README.md` to reproduce
 the floating-point comparison with `stereo_cli_d405_test` or `ctest -R stereo_cli_d405 -V`.
 
 ## Earlier standalone core measurements

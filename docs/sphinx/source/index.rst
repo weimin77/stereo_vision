@@ -40,7 +40,6 @@ _`Project Structure`
    ├── include/         # Public headers (sv_*.hpp)
    ├── src/             # Implementations (sv_*.cpp)
    ├── test_package/    # GTest unit/stress tests and the smoke program
-   ├── tools/stereo_cli # Command-line consumer of the packaged library
    ├── CMakeLists.txt   # CMake build configuration
    ├── conanfile.py     # Conan package configuration
    ├── metadata.json    # Project metadata
